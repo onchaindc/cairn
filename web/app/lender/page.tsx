@@ -8,7 +8,6 @@ import {
   Panel,
   RoleNav,
   SectionLabel,
-  TxLink,
   buttonClass,
   buttonSecondaryClass,
   inputClass,
@@ -175,7 +174,7 @@ function LenderScreen() {
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="pt-2">
         <SectionLabel>Wallet mode</SectionLabel>
-        <h1 className="mt-2 font-heading text-2xl font-semibold text-fg sm:text-3xl">Pledge encrypted collateral</h1>
+        <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Pledge encrypted collateral</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">
           Your amount is encrypted in your browser. The contract checks{" "}
           <span className="font-mono text-fg">total + amount &le; cap</span> on ciphertexts and accepts only what fits.
@@ -217,7 +216,7 @@ function LenderScreen() {
           </ErrorBox>
         )}
         {registered === true && (
-          <PaperResult verdict="plain" title="Asset registered">
+          <PaperResult verdict="plain" eyebrow="Asset check" title="Asset registered">
             <p>
               You can pledge. Each attempt includes a {ATTEMPT_FEE_BNB} tBNB fee and consumes one of your{" "}
               {MAX_ATTEMPTS} attempts on this asset.
@@ -276,7 +275,7 @@ function LenderScreen() {
           {phase === "sendingRelease" ? <Spinner label="Sending release..." /> : "Release my pledge on this asset"}
         </button>
         {releasedTx && (
-          <PaperResult verdict="plain" title="Pledge released" tx={releasedTx}>
+          <PaperResult verdict="plain" eyebrow="Lender view" title="Pledge released" tx={releasedTx}>
             <p>Your cumulative pledge was returned to zero and the room is free again.</p>
           </PaperResult>
         )}
@@ -285,13 +284,8 @@ function LenderScreen() {
       {decision && (
         <PaperResult
           verdict={decision.kind === "rejected" ? "rejected" : decision.kind === "accepted" ? "accepted" : "plain"}
-          title={
-            decision.kind === "accepted"
-              ? "Pledge accepted"
-              : decision.kind === "zero"
-                ? "Zero-amount pledge recorded"
-                : "Pledge rejected"
-          }
+          eyebrow="Lender view"
+          title={decision.kind === "zero" ? "Zero-amount pledge recorded" : undefined}
           tx={decision.tx}
         >
           {decision.kind === "accepted" && (
@@ -302,10 +296,7 @@ function LenderScreen() {
           )}
           {decision.kind === "zero" && <p>A zero-amount pledge is a no-op that still consumed one attempt.</p>}
           {decision.kind === "rejected" && (
-            <p>
-              The pledge exceeds the remaining room under the encrypted cap, so nothing was accepted and nothing moved.
-              You learned nothing about other lenders. That is the design.
-            </p>
+            <p>The pledge does not fit under the cap, so nothing was accepted and nothing moved. Other lenders stay hidden.</p>
           )}
         </PaperResult>
       )}
@@ -318,11 +309,11 @@ function LenderScreen() {
       <Panel title="Privacy on this screen" subtitle="What you can and cannot see">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-line bg-bg p-4">
-            <p className="text-xs uppercase tracking-wider text-muted">Your decision</p>
+            <p className="text-xs tracking-[0.06em] text-muted">Your decision</p>
             <p className="mt-1 text-lg text-fg">Decryptable, yours only</p>
           </div>
           <div className="rounded-xl border border-line bg-bg p-4">
-            <p className="text-xs uppercase tracking-wider text-muted">Other lenders&apos; amounts</p>
+            <p className="text-xs tracking-[0.06em] text-muted">Other lenders&apos; amounts</p>
             <p className="mt-1 text-lg text-fg">Never visible</p>
           </div>
         </div>
@@ -333,7 +324,7 @@ function LenderScreen() {
 
 export default function LenderPage() {
   const { account } = useWallet();
-  // Any connected wallet on the right chain may pledge — no role check needed.
+  // Any connected wallet on the right chain may pledge. No role check is needed.
   return (
     <RoleGate role="lender" does="The lender pledges an encrypted amount and alone learns accept or reject.">
       <LenderScreen key={account ?? "none"} />

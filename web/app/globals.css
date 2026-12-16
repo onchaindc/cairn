@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-/* Gold ledger design tokens (owner spec, 2026-12-17). No green anywhere. */
+/* Gold ledger tokens. Dark only. Gold is reserved for primary buttons,
+   the active tab, the cap line and the accepted stamp. Red is reserved for
+   rejections. No gradients, no glow, no heavy shadows. */
 @theme {
   --color-bg: #0b0b0a;
   --color-surface: #141413;
@@ -27,7 +29,6 @@
   color-scheme: dark;
 }
 
-/* Firm layout: no page-level motion, no horizontal overflow, ever. */
 html,
 body {
   overflow-x: clip;
@@ -35,39 +36,51 @@ body {
 }
 
 body {
+  min-width: 320px;
   color: var(--color-fg);
   font-family: var(--font-sans);
+  text-rendering: optimizeLegibility;
 }
 
-/* Any long hex string (asset ids, handles, tx hashes) wraps instead of
-   stretching its container on small screens. */
+::selection {
+  background-color: var(--color-gold);
+  color: var(--color-ink);
+}
+
+/* Long hex strings wrap instead of stretching their container. */
 .break-hex {
   overflow-wrap: anywhere;
   word-break: break-all;
 }
 
-/* Focus rings stay inside their containers. */
 :focus-visible {
   outline: 2px solid var(--color-gold);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
-/* Rejected pledge stone: slides off the side once (400ms) for users who allow
-   motion. With prefers-reduced-motion the stone stays still and is removed
-   shortly after, with no movement at all. */
+/* Rejected pledge stone: one 400ms slide off the side. With reduced motion
+   the stone is removed without moving. */
 .reject-stone {
   opacity: 1;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .reject-stone {
-    animation: reject-slide 400ms ease-in forwards;
+    animation: reject-slide 400ms cubic-bezier(0.4, 0, 1, 1) forwards;
   }
 }
 
 @keyframes reject-slide {
-  to {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateX(8px);
+  }
+  100% {
     opacity: 0;
-    transform: translateX(56px);
+    transform: translateX(84px);
   }
 }

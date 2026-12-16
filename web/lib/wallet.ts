@@ -176,7 +176,7 @@ export async function ensureChainOn(provider: Eip1193Provider): Promise<void> {
           chainName: CHAIN_NAME,
           nativeCurrency: { name: "tBNB", symbol: "tBNB", decimals: 18 },
           rpcUrls: [RPC_URL, "https://bsc-testnet-dataseed.bnbchain.org"],
-          blockExplorerUrls: ["https://testnet.bnbchain.org"],
+          blockExplorerUrls: ["https://testnet.bscscan.com"],
         },
       ],
     });

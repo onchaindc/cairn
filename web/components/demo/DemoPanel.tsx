@@ -1,14 +1,13 @@
 "use client";
 
-// The live demo panel: the home page centerpiece. No wallet needed. The demo
-// wallets live on the server (env vars); the browser only ever learns
-// accept/reject for the lender whose tab is active, the total for the
-// auditor, and tx hashes for BscScan. A recorded-run replay is the fallback
-// when the live demo wallets are unconfigured or out of testnet BNB.
-import { useEffect, useRef, useState } from "react";
+// Home-page live demo. No wallet needed. Demo wallet keys live on the server;
+// the browser only learns the acting lender's accept or reject, the auditor's
+// decrypted total, and transaction hashes. A recorded-run replay covers live
+// failures and missing demo wallets.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CairnStack } from "@/components/demo/CairnStack";
 import { PaperResult } from "@/components/PaperResult";
-import { Field, SectionLabel, Spinner, TxLink, buttonClass, buttonSecondaryClass, inputClass } from "@/components/ui";
+import { Spinner, buttonClass, buttonSecondaryClass, inputClass } from "@/components/ui";
 import { explorerTx, shortAddress } from "@/lib/config";
 import { REPLAY_RUN, type ReplayStep } from "@/lib/replay-run";
 
@@ -16,28 +15,60 @@ type Tab = "a" | "b" | "auditor";
 
 interface SessionInfo {
   id: string;
-  assetId: string;
-  registerTx: string;
+  assetId: `0x${string}`;
+  registerTx: `0x${string}`;
 }
 
-interface LiveResult {
-  lender: "a" | "b";
+interface LenderResult {
   accepted: boolean;
-  tx: string;
+  tx: `0x${string}`;
 }
 
-interface DemoErrorState {
+interface TxEntry {
+  key: string;
+  label: string;
+  hash: `0x${string}`;
+}
+
+interface Notice {
   text: string;
   offerReplay: boolean;
 }
 
-const REPLAY_STEP_MS = 1200;
+const REPLAY_STEP_MS = 1500;
+const LIVE_FALLBACK = "The live demo did not respond. Check your connection, then try again.";
+const RECORDED_NOT_READY =
+  "The recorded run is not ready yet. The scripted BSC testnet run has to happen first. Use the live demo instead.";
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: "a", label: "Lender A" },
+  { key: "b", label: "Lender B" },
+  { key: "auditor", label: "Auditor" },
+];
+
+const HAS_RECORDING = REPLAY_RUN.recorded && REPLAY_RUN.steps.length > 0;
 
 function replayTitle(step: ReplayStep): string {
   if (step.kind === "register") return "Asset registered";
   if (step.kind === "pledge") return step.accepted ? "Pledge accepted" : "Pledge rejected";
-  if (step.kind === "acl") return "Blocked by permissions";
+  if (step.kind === "acl") return "Access blocked by permissions";
   return "Total decrypted";
+}
+
+function replayTxLabel(step: ReplayStep): string {
+  if (step.kind === "register") return "Register asset";
+  if (step.kind === "pledge") return step.who === "A" ? "Lender A pledge" : "Lender B pledge";
+  return replayTitle(step);
+}
+
+function replaySnapshot(index: number): { stones: number; total: string | null } {
+  let stones = 0;
+  let total: string | null = null;
+  for (const step of REPLAY_RUN.steps.slice(0, Math.max(0, index + 1))) {
+    if (step.kind === "pledge" && step.accepted) stones += 1;
+    if (step.kind === "audit" && step.total) total = step.total;
+  }
+  return { stones, total };
 }
 
 export function DemoPanel() {
@@ -48,376 +79,557 @@ export function DemoPanel() {
   const [amountB, setAmountB] = useState("60");
   const [pending, setPending] = useState(false);
   const [stones, setStones] = useState(0);
-  const [liveResult, setLiveResult] = useState<LiveResult | null>(null);
+  const [results, setResults] = useState<{ a: LenderResult | null; b: LenderResult | null }>({
+    a: null,
+    b: null,
+  });
   const [total, setTotal] = useState<string | null>(null);
-  const [error, setError] = useState<DemoErrorState | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [txLog, setTxLog] = useState<TxEntry[]>([]);
   const [showRejected, setShowRejected] = useState(false);
-
-  // replay playback
-  const [replaying, setReplaying] = useState(false);
-  const [replayIdx, setReplayIdx] = useState(0);
+  const [rejectKey, setRejectKey] = useState(0);
+  const [replayMode, setReplayMode] = useState(false);
+  const [replayIndex, setReplayIndex] = useState(0);
+  const [replayRunning, setReplayRunning] = useState(false);
 
   const rejectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const replayTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const replayFlashRef = useRef(-1);
 
   useEffect(() => {
     return () => {
       if (rejectTimer.current) clearTimeout(rejectTimer.current);
-      if (replayTimer.current) clearInterval(replayTimer.current);
     };
   }, []);
 
-  function flashReject() {
+  const flashReject = useCallback(() => {
     setShowRejected(true);
+    setRejectKey((key) => key + 1);
     if (rejectTimer.current) clearTimeout(rejectTimer.current);
-    rejectTimer.current = setTimeout(() => setShowRejected(false), 900);
-  }
+    const reduce =
+      typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    rejectTimer.current = setTimeout(() => setShowRejected(false), reduce ? 600 : 460);
+  }, []);
 
-  function stopReplayTimers() {
-    if (replayTimer.current) {
-      clearInterval(replayTimer.current);
-      replayTimer.current = null;
+  // Step through a recorded run while it is playing.
+  useEffect(() => {
+    if (!replayMode || !replayRunning) return;
+    if (replayIndex >= REPLAY_RUN.steps.length - 1) {
+      setReplayRunning(false);
+      return;
     }
+    const timer = setTimeout(() => {
+      setReplayIndex((index) => Math.min(index + 1, REPLAY_RUN.steps.length - 1));
+    }, REPLAY_STEP_MS);
+    return () => clearTimeout(timer);
+  }, [replayMode, replayRunning, replayIndex]);
+
+  // Show the rejected stone once when the recorded rejection step arrives.
+  useEffect(() => {
+    if (!replayMode || !HAS_RECORDING) return;
+    const step = REPLAY_RUN.steps[replayIndex];
+    if (step?.kind === "pledge" && step.accepted === false && replayFlashRef.current !== replayIndex) {
+      replayFlashRef.current = replayIndex;
+      flashReject();
+    }
+  }, [replayMode, replayIndex, flashReject]);
+
+  const busy = pending || creating;
+  const replayActive = replayMode && HAS_RECORDING;
+  const snapshot = replayActive ? replaySnapshot(replayIndex) : null;
+  const displayedStones = snapshot ? snapshot.stones : stones;
+  const displayedTotal = replayActive ? (snapshot?.total ?? null) : tab === "auditor" ? total : null;
+  const currentReplayStep = replayActive ? (REPLAY_RUN.steps[replayIndex] ?? null) : null;
+  const replayDone = replayActive && replayIndex >= REPLAY_RUN.steps.length - 1;
+  const activeResult = tab !== "auditor" ? results[tab] : null;
+  const startPrimary = !session || replayActive;
+
+  const ledger: TxEntry[] = replayActive
+    ? REPLAY_RUN.steps.slice(0, replayIndex + 1).flatMap((step, index) =>
+        step.tx
+          ? [{ key: `replay-${index}`, label: replayTxLabel(step), hash: step.tx as `0x${string}` }]
+          : [],
+      )
+    : txLog;
+
+  function clearLiveSession() {
+    setSession(null);
+    setStones(0);
+    setResults({ a: null, b: null });
+    setTotal(null);
+    setTxLog([]);
+    setShowRejected(false);
   }
 
   function stopReplay() {
-    stopReplayTimers();
-    setReplaying(false);
-    setReplayIdx(0);
-    setTotal(null);
+    setReplayMode(false);
+    setReplayRunning(false);
+    setReplayIndex(0);
+    setShowRejected(false);
+    replayFlashRef.current = -1;
+    setNotice(null);
   }
 
-  function playReplay() {
-    if (!REPLAY_RUN.recorded) {
-      setError({
-        text: "The recorded run is captured during the first scripted testnet run. The live demo above is the real thing; try it first.",
-        offerReplay: false,
-      });
+  function startReplay() {
+    setNotice(null);
+    setReplayMode(true);
+    setReplayRunning(true);
+    setReplayIndex(0);
+    setShowRejected(false);
+    replayFlashRef.current = -1;
+  }
+
+  function handleRecordedClick() {
+    if (replayActive) {
+      stopReplay();
       return;
     }
-    setError(null);
-    setLiveResult(null);
-    setTotal(null);
-    setSession(null);
-    setStones(0);
-    setReplayIdx(0);
-    setReplaying(true);
-    stopReplayTimers();
-    replayTimer.current = setInterval(() => {
-      setReplayIdx((idx) => {
-        const next = idx + 1;
-        if (next >= REPLAY_RUN.steps.length) {
-          stopReplayTimers();
-          setReplaying(false);
-          return idx;
-        }
-        return next;
-      });
-    }, REPLAY_STEP_MS);
+    if (!HAS_RECORDING) {
+      setNotice({ text: RECORDED_NOT_READY, offerReplay: false });
+      return;
+    }
+    startReplay();
   }
 
-  // Drive the visualization from the replay position.
-  useEffect(() => {
-    if (!replaying && replayIdx === 0) return;
-    const steps = REPLAY_RUN.steps.slice(0, replayIdx + 1);
-    let count = 0;
-    let rejectedNow = false;
-    for (const s of steps) {
-      if (s.kind === "pledge") {
-        if (s.accepted) count += 1;
-        else rejectedNow = true;
-      }
-    }
-    setStones(count);
-    if (rejectedNow) flashReject();
-    const audit = steps.find((s) => s.kind === "audit");
-    setTotal(audit?.total ?? null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [replayIdx]);
+  function selectTab(next: Tab) {
+    setTab(next);
+    setNotice(null);
+  }
 
   async function startDemo() {
+    if (busy) return;
     stopReplay();
     setCreating(true);
-    setError(null);
-    setLiveResult(null);
-    setTotal(null);
+    setNotice(null);
     try {
       const res = await fetch("/api/demo/session", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError({ text: data.error ?? "The live demo is unavailable right now.", offerReplay: true });
-      } else {
-        setSession({ id: data.sessionId, assetId: data.assetId, registerTx: data.registerTx });
-        setStones(0);
-        setTab("a");
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        sessionId?: string;
+        assetId?: string;
+        registerTx?: string;
+      } | null;
+      if (
+        !res.ok ||
+        data?.ok !== true ||
+        typeof data.sessionId !== "string" ||
+        typeof data.assetId !== "string" ||
+        typeof data.registerTx !== "string"
+      ) {
+        setNotice({
+          text: data && typeof data.error === "string" ? data.error : LIVE_FALLBACK,
+          offerReplay: true,
+        });
+        return;
       }
+      const tx = data.registerTx as `0x${string}`;
+      setSession({ id: data.sessionId, assetId: data.assetId as `0x${string}`, registerTx: tx });
+      setStones(0);
+      setResults({ a: null, b: null });
+      setTotal(null);
+      setShowRejected(false);
+      setTab("a");
+      setTxLog([{ key: "register", label: "Register asset", hash: tx }]);
     } catch {
-      setError({ text: "Could not reach the demo service. Check the connection, then try again.", offerReplay: true });
+      setNotice({ text: LIVE_FALLBACK, offerReplay: true });
     } finally {
       setCreating(false);
     }
   }
 
   async function pledge(lender: "a" | "b") {
-    if (!session || pending) return;
-    const amount = lender === "a" ? amountA : amountB;
+    if (!session || busy) return;
+    const raw = lender === "a" ? amountA : amountB;
+    if (!/^[0-9]+$/.test(raw) || BigInt(raw) <= 0n) {
+      setNotice({ text: "Enter an amount of 1 or more, then try again.", offerReplay: false });
+      return;
+    }
+    if (BigInt(raw) > 1_000_000n) {
+      setNotice({ text: "Enter an amount of 1,000,000 or less, then try again.", offerReplay: false });
+      return;
+    }
+
     setPending(true);
-    setError(null);
-    setLiveResult(null);
+    setNotice(null);
     try {
       const res = await fetch("/api/demo/pledge", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ sessionId: session.id, lender, amount }),
+        body: JSON.stringify({ sessionId: session.id, lender, amount: raw }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError({ text: data.error ?? "The live demo is unavailable right now.", offerReplay: true });
-      } else {
-        setStones(data.stones);
-        setLiveResult({ lender, accepted: data.accepted, tx: data.tx });
-        if (!data.accepted) flashReject();
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        accepted?: boolean;
+        tx?: string;
+        stones?: number;
+      } | null;
+
+      if (
+        !res.ok ||
+        data?.ok !== true ||
+        typeof data.accepted !== "boolean" ||
+        typeof data.tx !== "string"
+      ) {
+        if (data?.code === "no_session") clearLiveSession();
+        setNotice({
+          text: data && typeof data.error === "string" ? data.error : LIVE_FALLBACK,
+          offerReplay: true,
+        });
+        return;
       }
+
+      const tx = data.tx as `0x${string}`;
+      const accepted = data.accepted;
+      setStones((prev) => (typeof data.stones === "number" ? data.stones : prev + (accepted ? 1 : 0)));
+      setResults((prev) => ({ ...prev, [lender]: { accepted, tx } }));
+      setTotal(null);
+      setTxLog((prev) => [
+        ...prev,
+        {
+          key: `${lender}-${tx}`,
+          label: lender === "a" ? "Lender A pledge" : "Lender B pledge",
+          hash: tx,
+        },
+      ]);
+      if (!accepted) flashReject();
     } catch {
-      setError({ text: "Could not reach the demo service. Check the connection, then try again.", offerReplay: true });
+      setNotice({ text: LIVE_FALLBACK, offerReplay: true });
     } finally {
       setPending(false);
     }
   }
 
   async function decryptTotal() {
-    if (!session || pending) return;
+    if (!session || busy) return;
     setPending(true);
-    setError(null);
-    setTotal(null);
+    setNotice(null);
     try {
       const res = await fetch("/api/demo/total", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionId: session.id }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setError({ text: data.error ?? "The live demo is unavailable right now.", offerReplay: true });
-      } else {
-        setTotal(data.total);
-        setStones(data.stones);
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        total?: string | number;
+        stones?: number;
+      } | null;
+
+      if (!res.ok || data?.ok !== true || (typeof data.total !== "string" && typeof data.total !== "number")) {
+        if (data?.code === "no_session") clearLiveSession();
+        setNotice({
+          text: data && typeof data.error === "string" ? data.error : LIVE_FALLBACK,
+          offerReplay: true,
+        });
+        return;
       }
+
+      setTotal(String(data.total));
+      if (typeof data.stones === "number") setStones(data.stones);
     } catch {
-      setError({ text: "Could not reach the demo service. Check the connection, then try again.", offerReplay: true });
+      setNotice({ text: LIVE_FALLBACK, offerReplay: true });
     } finally {
       setPending(false);
     }
   }
 
-  const replayActive = replaying || replayIdx > 0;
-  const currentReplayStep: ReplayStep | null =
-    REPLAY_RUN.recorded && replayIdx > 0 ? (REPLAY_RUN.steps[replayIdx - 1] ?? null) : null;
-  const busy = pending || creating;
-
-  const tabs: { key: Tab; label: string }[] = [
-    { key: "a", label: "Lender A" },
-    { key: "b", label: "Lender B" },
-    { key: "auditor", label: "Auditor" },
-  ];
+  const activeTabLabel = tab === "a" ? "Lender A" : "Lender B";
+  const amountValue = tab === "a" ? amountA : amountB;
+  const setAmount = tab === "a" ? setAmountA : setAmountB;
 
   return (
-    <section className="rounded-xl border border-line bg-surface p-4 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <SectionLabel>Live demo</SectionLabel>
-        <p className="font-mono text-xs text-muted">Demo wallets, testnet only</p>
-      </div>
+    <section
+      aria-labelledby="demo-title"
+      aria-busy={busy}
+      className="overflow-hidden rounded-xl border border-line bg-surface"
+    >
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-4 py-3.5 sm:px-6">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 id="demo-title" className="font-heading text-xl font-semibold tracking-tight text-fg">
+            Live demo
+          </h2>
+          <p className="font-mono text-[11px] text-muted">No wallet needed</p>
+        </div>
+        <p className="inline-flex min-h-7 items-center rounded-full border border-line bg-bg px-2.5 font-mono text-[11px] text-muted">
+          Demo wallets, testnet only
+        </p>
+      </header>
 
-      <div className="mt-4 grid gap-6 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-        {/* centerpiece + controls */}
-        <div className="min-w-0">
-          <div className="rounded-xl border border-line bg-bg p-4">
-            <CairnStack acceptedCount={stones} showRejected={showRejected} />
+      <div className="grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
+        {/* Centerpiece: the cairn */}
+        <div className="min-w-0 border-b border-line p-4 sm:p-6 lg:border-b-0 lg:border-r">
+          <div className="rounded-xl border border-line bg-bg px-3 py-4 sm:px-4 sm:py-5">
+            <CairnStack
+              acceptedCount={displayedStones}
+              showRejected={showRejected}
+              rejectKey={rejectKey}
+              revealedTotal={displayedTotal}
+            />
           </div>
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
             <button
+              type="button"
               onClick={() => void startDemo()}
               disabled={busy}
-              className={buttonClass + " flex-1"}
-              title="Register a fresh asset with an encrypted cap of 100 and reset the stack"
+              className={startPrimary ? buttonClass : buttonSecondaryClass}
             >
               {creating ? <Spinner label="Registering asset..." /> : "Start new demo"}
             </button>
             <button
-              onClick={() => (replayActive ? stopReplay() : playReplay())}
+              type="button"
+              onClick={handleRecordedClick}
               disabled={busy}
-              className={buttonSecondaryClass + " flex-1"}
-              title="Play the recorded testnet run with its real transactions"
+              className={buttonSecondaryClass}
             >
               {replayActive ? "Stop replay" : "Watch recorded run"}
             </button>
           </div>
-          {session && (
-            <p className="break-hex mt-3 font-mono text-xs text-muted">
-              asset {shortAddress(session.assetId)} ·{" "}
-              <a
-                href={explorerTx(session.registerTx as `0x${string}`)}
-                target="_blank"
-                rel="noreferrer"
-                className="underline decoration-dotted underline-offset-4 hover:text-fg"
-              >
-                register tx on BscScan
-              </a>
-            </p>
+
+          {session && !replayActive && (
+            <p className="mt-3 break-hex font-mono text-[11px] text-muted">asset {shortAddress(session.assetId)}</p>
           )}
         </div>
 
-        {/* tabs + forms + results */}
-        <div className="min-w-0">
-          <div className="grid grid-cols-1 gap-1 rounded-xl border border-line bg-bg p-1 sm:grid-cols-3">
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                onClick={() => setTab(t.key)}
-                disabled={busy}
-                className={
-                  "min-h-[44px] rounded-lg px-3 text-sm font-medium " +
-                  (tab === t.key ? "bg-gold text-ink" : "text-muted hover:text-fg") +
-                  (busy ? " cursor-not-allowed opacity-60" : "")
-                }
-                aria-pressed={tab === t.key}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-4">
-            {!session && !replayActive && (
-              <div className="rounded-xl border border-line bg-bg p-5 text-sm text-muted">
-                <p className="text-fg">Start the demo to register a fresh asset with an encrypted cap of 100.</p>
-                <p className="mt-2">Pledge as Lender A, then as Lender B, and decrypt the total as the Auditor. Every step is a real transaction on BSC testnet; amounts stay encrypted the whole way through.</p>
-              </div>
-            )}
-
-            {session && !replayActive && (
-              <>
-                {tab !== "auditor" ? (
-                  <Field
-                    label={`Pledge as ${tab === "a" ? "Lender A" : "Lender B"}`}
-                    hint="Whole units. The amount is encrypted on the server and stays unreadable on-chain."
+        {/* Controls and results */}
+        <div className="min-w-0 p-4 sm:p-6">
+          {replayActive ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="font-mono text-[11px] tracking-[0.08em] text-muted">Recorded run</p>
+              <p className="font-mono text-[11px] text-muted">
+                {replayIndex + 1} / {REPLAY_RUN.steps.length}
+              </p>
+            </div>
+          ) : (
+            <div
+              role="tablist"
+              aria-label="Demo roles"
+              className="grid grid-cols-1 gap-1 rounded-xl border border-line bg-bg p-1 sm:grid-cols-3"
+            >
+              {TABS.map((item) => {
+                const active = tab === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    role="tab"
+                    id={`demo-tab-${item.key}`}
+                    aria-selected={active}
+                    aria-controls="demo-tab-panel"
+                    disabled={busy}
+                    onClick={() => selectTab(item.key)}
+                    className={
+                      "inline-flex min-h-[44px] items-center justify-center rounded-lg px-3 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 " +
+                      (active
+                        ? "bg-gold font-semibold text-ink"
+                        : "font-medium text-muted hover:bg-surface hover:text-fg")
+                    }
                   >
-                    <div className="flex flex-col gap-3 sm:flex-row">
-                      <input
-                        className={inputClass + " sm:max-w-[200px]"}
-                        inputMode="numeric"
-                        aria-label={`Pledge amount for ${tab === "a" ? "Lender A" : "Lender B"}`}
-                        value={tab === "a" ? amountA : amountB}
-                        onChange={(e) => (tab === "a" ? setAmountA(e.target.value.replace(/[^0-9]/g, "")) : setAmountB(e.target.value.replace(/[^0-9]/g, "")))}
-                      />
-                      <button onClick={() => void pledge(tab as "a" | "b")} disabled={busy} className={buttonClass}>
-                        {pending ? <Spinner label="Encrypting, sending, decrypting..." /> : "Pledge"}
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {notice && (
+            <div role="status" className="mt-4 rounded-xl border border-line bg-bg p-4 text-sm">
+              <p className="leading-relaxed text-fg">{notice.text}</p>
+              {notice.offerReplay && !replayActive && (
+                <div className="mt-3">
+                  <button type="button" onClick={handleRecordedClick} className={buttonSecondaryClass}>
+                    Watch recorded run
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {replayActive ? (
+            <div className="mt-4">
+              {currentReplayStep && (
+                <div aria-live="polite">
+                  <PaperResult
+                    verdict={
+                      currentReplayStep.kind === "pledge"
+                        ? currentReplayStep.accepted
+                          ? "accepted"
+                          : "rejected"
+                        : "plain"
+                    }
+                    eyebrow={
+                      currentReplayStep.kind === "pledge"
+                        ? `Recorded run: Lender ${currentReplayStep.who}`
+                        : "Recorded run"
+                    }
+                    title={currentReplayStep.kind === "pledge" ? undefined : replayTitle(currentReplayStep)}
+                    tx={currentReplayStep.tx ? (currentReplayStep.tx as `0x${string}`) : null}
+                  >
+                    <p>{currentReplayStep.sentence}</p>
+                    <p className="mt-2 text-xs text-ink/60">
+                      Recorded on {REPLAY_RUN.recordedAt.slice(0, 10)} with real BSC testnet transactions.
+                    </p>
+                  </PaperResult>
+                </div>
+              )}
+              {replayDone && (
+                <p className="mt-3 text-xs leading-relaxed text-muted">
+                  Replay finished. Start a new demo to run the story live.
+                </p>
+              )}
+            </div>
+          ) : !session ? (
+            <div className="mt-5" id="demo-tab-panel" role="tabpanel" aria-labelledby={`demo-tab-${tab}`}>
+              <h3 className="font-heading text-2xl font-semibold tracking-tight text-fg">Start with a fresh asset</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Use Start new demo to begin. Each run uses real BSC testnet transactions.
+              </p>
+              <ol className="mt-5 divide-y divide-line border-y border-line">
+                <li className="flex gap-3 py-3 text-sm leading-relaxed text-muted">
+                  <span className="font-mono text-[11px] leading-5 text-muted">01</span>
+                  <span>The server registers a fresh asset with an encrypted cap of 100.</span>
+                </li>
+                <li className="flex gap-3 py-3 text-sm leading-relaxed text-muted">
+                  <span className="font-mono text-[11px] leading-5 text-muted">02</span>
+                  <span>Lender A and Lender B pledge encrypted amounts. Each lender sees only their own result.</span>
+                </li>
+                <li className="flex gap-3 py-3 text-sm leading-relaxed text-muted">
+                  <span className="font-mono text-[11px] leading-5 text-muted">03</span>
+                  <span>The auditor decrypts the running total. Individual pledges stay hidden.</span>
+                </li>
+              </ol>
+            </div>
+          ) : (
+            <div className="mt-5" id="demo-tab-panel" role="tabpanel" aria-labelledby={`demo-tab-${tab}`}>
+              {tab !== "auditor" ? (
+                <div>
+                  <h3 className="font-heading text-2xl font-semibold tracking-tight text-fg">{activeTabLabel}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">
+                    Pledge an amount. Only {activeTabLabel} sees the result.
+                  </p>
+
+                  <form
+                    className="mt-5"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void pledge(tab);
+                    }}
+                  >
+                    <div className="flex items-baseline justify-between gap-3">
+                      <label htmlFor={`amount-${tab}`} className="text-sm font-medium text-fg">
+                        Amount
+                      </label>
+                      <span className="font-mono text-[11px] tracking-[0.04em] text-muted">Encrypted</span>
+                    </div>
+                    <div className="mt-2 flex flex-col gap-2.5 sm:flex-row">
+                      <div className="relative min-w-0 flex-1">
+                        <input
+                          id={`amount-${tab}`}
+                          className={inputClass + " pr-16"}
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          autoComplete="off"
+                          enterKeyHint="done"
+                          aria-describedby={`amount-${tab}-hint`}
+                          value={amountValue}
+                          onChange={(event) => setAmount(event.target.value.replace(/[^0-9]/g, ""))}
+                        />
+                        <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-muted">
+                          units
+                        </span>
+                      </div>
+                      <button type="submit" disabled={busy} className={buttonClass}>
+                        {pending ? <Spinner label="Sending pledge..." /> : "Pledge"}
                       </button>
                     </div>
-                  </Field>
-                ) : (
-                  <div>
-                    <button onClick={() => void decryptTotal()} disabled={busy} className={buttonClass}>
-                      {pending ? <Spinner label="Decrypting via the Zama relayer..." /> : "Decrypt total"}
-                    </button>
-                    <p className="mt-2 text-xs text-muted">
-                      The auditor decrypts the running total only. Individual pledges stay hidden from the auditor too.
+                    <p id={`amount-${tab}-hint`} className="mt-2 text-xs leading-relaxed text-muted">
+                      Whole units. Other lenders never see it.
                     </p>
-                  </div>
-                )}
-              </>
-            )}
+                  </form>
 
-            {replayActive && REPLAY_RUN.recorded && !currentReplayStep && (
-              <div className="rounded-xl border border-line bg-bg p-5 text-sm text-muted">
-                Replaying the recorded testnet run from {new Date(REPLAY_RUN.recordedAt).toLocaleString()}.
-              </div>
-            )}
-
-            {/* live result */}
-            {liveResult && !replayActive && (
-              <div className="mt-4">
-                <PaperResult
-                  verdict={liveResult.accepted ? "accepted" : "rejected"}
-                  title={liveResult.accepted ? "Pledge accepted" : "Pledge rejected"}
-                  tx={liveResult.tx as `0x${string}`}
-                >
-                  {liveResult.accepted
-                    ? "The pledge fits under the encrypted cap, so the contract accepted it and added one stone. Only you can see this result."
-                    : "The pledge does not fit under the encrypted cap, so the contract rejected it and nothing moved. You learned nothing about other lenders."}
-                </PaperResult>
-              </div>
-            )}
-
-            {/* auditor result */}
-            {total !== null && !replayActive && (
-              <div className="mt-4">
-                <PaperResult verdict="plain" title="Total decrypted">
-                  <p>
-                    Running total pledged against this asset:{" "}
-                    <span className="font-mono text-base font-semibold">{total}</span>
+                  {activeResult && (
+                    <div className="mt-5" aria-live="polite">
+                      <PaperResult
+                        verdict={activeResult.accepted ? "accepted" : "rejected"}
+                        eyebrow={activeTabLabel}
+                        tx={activeResult.tx}
+                      >
+                        <p>
+                          {activeResult.accepted
+                            ? "The pledge fits under the cap, so the contract accepted it."
+                            : "The pledge does not fit under the cap, so the contract rejected it."}
+                        </p>
+                      </PaperResult>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <h3 className="font-heading text-2xl font-semibold tracking-tight text-fg">Auditor</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">
+                    Decrypt the running total. Individual pledges stay hidden.
                   </p>
-                </PaperResult>
-              </div>
-            )}
-
-            {/* replay result */}
-            {currentReplayStep && (
-              <div className="mt-4">
-                <PaperResult
-                  verdict={
-                    currentReplayStep.kind === "pledge" ? (currentReplayStep.accepted ? "accepted" : "rejected") : "plain"
-                  }
-                  title={replayTitle(currentReplayStep)}
-                  tx={(currentReplayStep.tx || null) as `0x${string}` | null}
-                >
-                  <p>
-                    {currentReplayStep.sentence}
-                    {currentReplayStep.kind === "audit" && currentReplayStep.total && (
-                      <>
-                        {" "}
-                        <span className="font-mono text-base font-semibold">{currentReplayStep.total}</span>
-                      </>
-                    )}
-                  </p>
-                  <p className="mt-2 text-xs text-ink/70">
-                    Recorded run from {new Date(REPLAY_RUN.recordedAt).toLocaleString()} with real testnet transactions.
-                  </p>
-                </PaperResult>
-              </div>
-            )}
-
-            {/* errors: say what happened, offer the next step */}
-            {error && (
-              <div className="mt-4 rounded-xl border border-line bg-bg p-5 text-sm text-fg">
-                <p>{error.text}</p>
-                {error.offerReplay && (
-                  <div className="mt-3">
-                    <button onClick={playReplay} className={buttonSecondaryClass}>
-                      Watch the recorded run
+                  <div className="mt-5">
+                    <button
+                      type="button"
+                      onClick={() => void decryptTotal()}
+                      disabled={busy}
+                      className={buttonClass}
+                    >
+                      {pending ? <Spinner label="Decrypting total..." /> : "Decrypt total"}
                     </button>
                   </div>
-                )}
-              </div>
-            )}
 
-            {/* replay finished note */}
-            {replayActive && REPLAY_RUN.recorded && replayIdx >= REPLAY_RUN.steps.length - 1 && (
-              <p className="mt-3 text-xs text-muted">
-                Replay finished. Start a new demo to run the story live on BSC testnet.
-              </p>
-            )}
-
-            {/* replay not yet recorded: honest one-liner */}
-            {!REPLAY_RUN.recorded && !replayActive && (
-              <p className="mt-4 text-xs text-muted">
-                The recorded run is captured during the first scripted testnet run. Until then, the live demo above is
-                the real thing.
-              </p>
-            )}
-          </div>
+                  {total !== null && (
+                    <div className="mt-5" aria-live="polite">
+                      <PaperResult verdict="plain" eyebrow="Auditor view" title="Total pledged">
+                        <div className="flex items-baseline gap-3">
+                          <span className="font-mono text-5xl font-medium leading-none tracking-tight">{total}</span>
+                          <span className="font-mono text-xs text-ink/60">units</span>
+                        </div>
+                        <p className="mt-3">
+                          The auditor sees the running total only, and individual pledges stay hidden.
+                        </p>
+                      </PaperResult>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
+
+      {ledger.length > 0 && (
+        <div className="border-t border-line px-4 py-4 sm:px-6">
+          <p className="font-mono text-[11px] tracking-[0.08em] text-muted">
+            {replayActive ? "Recorded transactions" : "Session transactions"}
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {ledger.map((entry) => (
+              <li key={entry.key} className="min-w-0 max-w-full">
+                <a
+                  href={explorerTx(entry.hash)}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`View ${entry.label} transaction on BscScan`}
+                  className="flex min-h-[44px] max-w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl border border-line bg-bg px-3 py-1.5 text-xs transition-colors hover:border-muted"
+                >
+                  <span className="text-fg">{entry.label}</span>
+                  <span className="break-hex font-mono text-[11px] text-muted">{shortAddress(entry.hash)}</span>
+                  <span className="font-mono text-[11px] text-muted underline decoration-muted/50 underline-offset-2">
+                    BscScan
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

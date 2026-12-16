@@ -109,6 +109,11 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D20 | Design tokens fixed to the owner's gold ledger spec: bg #0B0B0A, surface #141413, line #26241F, stones #3A3731/#4A463F/#55504A, text #F2EFE6, muted #9A958A, gold #FFD208 as the only accent (primary buttons, active tab, cap line), reject red #E5634D for rejections only, paper #F4EFE2 / ink #1B1A17 / stamp #B3402C for result cards only. Fonts via next/font/google: Fraunces (headings), IBM Plex Sans (body), IBM Plex Mono (addresses/ciphertext). 12px radius, 1px lines, no gradients, no glow, no heavy shadows, favicon = gold stones SVG | Owner spec, strict. Green has been removed everywhere (the old emerald palette is gone). |
 | D21 | Explorer links switched to testnet.bscscan.com for every tx (home demo, replay, role screens, header address chip) | Owner spec: "Show a BscScan link for every transaction"; replaces testnet.bnbchain.org. |
 | D22 | Web lint = `next lint` with eslint-config-next 15.5.31 + eslint 9.39.5 (a deprecation warning prints, functional on Next 15) | Owner asked for "build and lint"; flat-config ESLint CLI migration deferred to a quiet day. |
+| D23 | Top bar is logo + "BSC testnet" pill + one gold "Use my wallet" button. It opens `/wallet`, a wallet hub with WalletConnect and browser-wallet choices plus links to the real Attester, Lender and Auditor screens. Every not-connected role screen also offers both connect paths and a "Try the live demo" button. D17's two header buttons are retired. | Owner spec for the top bar and wallet mode; one entry keeps home demo-first and gives phone users a clear path. |
+| D24 | Demo privacy and ledger fixes: lender results live per tab and render only in the matching tab, so switching to Lender B never shows Lender A's result. The auditor total is revealed only on the Auditor tab and the stack label returns to "total pledged: hidden" elsewhere. Any new pledge clears the cached total. A Session transactions ledger keeps a BscScan link for register and every pledge; rows name the action only, not the outcome. | Owner spec: nothing about other lenders' amounts or outcomes is shown, and every transaction gets a BscScan link. |
+| D25 | Rejected-stone slide tightened to 400ms with cleanup at 460ms; `prefers-reduced-motion` disables the slide (computed animation name `none`, verified). Non-stamp labels are sentence case; only the ACCEPTED and REJECTED stamps stay uppercase. | Owner spec and copy rules. |
+| D26 | Demo input checks match the server bound (1 to 1,000,000 whole units) before fetch. NotConnected capitalizes the role name. Server asset ids use 32 random bytes from `node:crypto` instead of a timestamp plus `Math.random` string. | Consistent friendly errors and stronger per-session asset ids. |
+| D27 | No new env var names in this pass. The server-side SDK encrypt/decrypt path stays as in D16. Replay stays `recorded: false` until Task 3's real scripted run exists, so the recorded button explains that honestly. Vercel CLI is logged out in this sandbox; a claimable temporary deployment was created on Vercel instead of a production redeploy. | Owner requires real hashes in replay and a Vercel redeploy; no keys or Vercel credentials are available, so no fake data and no production project access. |
 
 ## Task log
 
@@ -488,3 +493,116 @@ they are generated.
   cairn-registry-ml3p (file .zcode-site.json is gitignored by convention; recreate it with
   {"siteId":"2133213921587261440","domainLabel":"cairn-registry-ml3p"} and deploy with
   `zcode-site deploy .zcode-site/stage --site 2133213921587261440`).
+
+### Gold ledger UI rebuild v2 (design and privacy pass) — 2026-12-17
+
+Status: DONE. `tsc --noEmit`, `next lint` and `next build` are green (9 routes including the new
+`/wallet`). All five page routes are clean at 390px and 1280px: 0px horizontal overflow and 0 page
+errors. `/contracts` was not touched.
+
+#### What changed
+
+- **Layout and type**: wider 1120px gold-ledger grid; editorial hero with the exact required title
+  and one-line explainer; demo panel now has a larger cairn stage on the left and controls on the
+  right at desktop, stacked on mobile; privacy table and Limits note sit side by side on desktop.
+  Fraunces for headings/stamps, IBM Plex Sans for body, IBM Plex Mono for amounts, addresses, hashes
+  and small labels. No gradients, glow, heavy shadows or green.
+- **Cairn centerpiece**: redrawn SVG (360x340 viewBox). Three stone-tone base stones, fixed-size
+  frosted slots (5 visible; "+N more" after that), four dots and a lock on each accepted stone,
+  dashed gold cap line with end ticks, "total pledged: hidden" label that switches to the revealed
+  number only in the Auditor tab, and a dashed reject-red stone that slides 84px right in 400ms.
+  Stone size never depends on the amount. Label sizes raised for 390px legibility.
+- **Demo state and privacy (D24)**: results are stored as `{a, b}` and rendered only in the active
+  lender tab; the auditor total is scoped to the Auditor tab; new pledges clear the cached total;
+  Start new demo clears results, stones, total and ledger; a Session transactions strip lists every
+  register and pledge transaction with its BscScan link. The `accepted` state is visible only in the
+  acting lender's paper card, not in transaction labels.
+- **Paper cards**: flat `#F4EFE2` stock, 12px radius, 1px ink rules, rotated gold ACCEPTED stamp /
+  stamp-red REJECTED stamp (`#B3402C`), ink text, paper-tone BscScan link, no shadow. Used only for
+  results (demo, replay, role screens).
+- **Copy pass**: removed uppercase styling from every label except the two required stamps, so
+  visible UI labels are sentence case; role title reads "Act as Lender"; demo amount bound message
+  matches the server; copy rules checked (no em dash or banned taglines in UI strings).
+- **Wallet mode (D23)**: top bar is logo, "BSC testnet" pill and one "Use my wallet" button. New
+  `/wallet` hub shows both connect paths and three role cards. Not-connected role screens include
+  WalletConnect, browser wallet and "Try the live demo"; wrong-network, wrong-role and
+  unconfigured states all keep a path back to the demo. Added-chain explorer URL now points to
+  `testnet.bscscan.com`.
+- **Server**: friendly demo errors reworded (no positional "below" references); session asset id is
+  `keccak256(randomBytes(32))`; all wallet keys still stay in server env vars. Client never receives
+  another lender's amount or outcome.
+- **Replay**: still `recorded: false` because Task 3 has not produced `contracts/demo-results.json`.
+  "Watch recorded run" now explains that in a plain notice and never invents transactions. The
+  replay playback path remains wired for the real scripted run. Server-side encrypt/decrypt was not
+  live-verified in this pass because no `DEMO_*` keys or funded demo wallets exist in this sandbox.
+- `.vercel` was added to `web/.gitignore` by the Vercel CLI; keep it ignored so deployment metadata
+  is never committed. No other dependency or config changes; no version drift.
+- `web/app/wallet/page.tsx` and `web/components/WalletHub.tsx` are the only new source files.
+
+#### Verification (what actually ran)
+
+- `cd web && npm run typecheck` -> exit 0; `npm run lint` -> no warnings or errors; `npm run build` ->
+  compiled and generated 9 routes (next 15.5.31, eslint 9.39.5 + eslint-config-next 15.5.31).
+- Browser at 390px and 1280px: `/`, `/wallet`, `/attester`, `/lender`, `/auditor` all have 0px
+  horizontal overflow and 0 page errors; home has 44px minimum button heights, 16px amount input,
+  stacked tabs at 390px and three equal tab columns at 1280px; table reflows to a two-column sheet
+  on mobile and becomes a real table at desktop.
+- Demo flow in the browser with test-time mocked `/api/demo/*` responses (mocks were not shipped):
+  start demo -> register tx link; Lender A accepted -> fixed-size frosted stone and ACCEPTED paper
+  card; switch to Lender B -> Lender A card hidden; Lender B rejected -> REJECTED card, computed
+  animation name `reject-slide`, duration `0.4s`, stone removed after; Auditor decrypt -> 60 shown,
+  stack label `total pledged: 60`, then hidden again on switching back to Lender A; session ledger
+  has register + both pledges. With `prefers-reduced-motion: reduce` the stone exists for cleanup
+  but computed animation name is `none`. Start new demo resets stack, cards, ledger and tab; amount
+  `1000001` is refused client-side without a request.
+- Real local routes with no keys: `/api/demo/session` returned 503 with the friendly
+  "demo wallets are not set up" message; UI offered replay and the recorded button showed the
+  honest not-ready notice. WalletConnect without a project ID showed the setup banner and no crash.
+- Live wallet flows on BSC testnet were not exercised end to end (no browser wallet session and no
+  funded demo keys here). The role screens were checked in the not-connected state.
+
+#### Vercel status
+
+Vercel CLI 69.4.0 is installed on demand but logged out in this sandbox (`vercel whoami` -> Not
+authenticated). `npx vercel deploy --temporary --yes` built and deployed the app anonymously from
+this workspace:
+
+- Temporary URL: **https://spry-peridot-mxp9va0.tmp.now** (verified 200 for `/` and `/wallet`,
+  `/icon.svg` 200, `/api/demo/session` 503 with the friendly no-keys JSON).
+- Expires about 1 hour after creation. The CLI printed a one-time claim link; it is deliberately
+  not written into this public repo. Use the claim link from the chat message (or redeploy after
+  `npx vercel login`) to keep it. Until then this is a preview, not the production project.
+- Because this anonymous deploy has no env vars, the live demo answers `no_keys`, replay is not
+  recorded, and WalletConnect shows its project-ID setup banner. The production redeploy needs the
+  owner's Vercel login and env vars below.
+
+#### Env vars to set on Vercel
+
+No new env var names were added in this pass. Set the full required list (the same names already
+in `web/.env.example`):
+
+Public, all environments:
+
+- `NEXT_PUBLIC_CAIRN_ADDRESS=0x47b8cf43927dd5f6f85f1a0d1d929c9570953fda` (optional override; baked default)
+- `NEXT_PUBLIC_BSC_RPC=https://bsc-testnet-rpc.publicnode.com`
+- `NEXT_PUBLIC_CHAIN_ID=97`
+- `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=<project ID from cloud.walletconnect.com>` (needed for phones)
+
+Server-only, mark Sensitive (used only by `/api/demo/*`; never sent to the browser):
+
+- `DEMO_ATTESTER_KEY=<0x private key that matches the registry's on-chain attester>`
+- `DEMO_LENDER_A_KEY=<0x private key funded with at least 0.005 tBNB>`
+- `DEMO_LENDER_B_KEY=<0x private key funded with at least 0.005 tBNB>`
+- `DEMO_AUDITOR_KEY=<0x private key that matches the registry's on-chain auditor>`
+
+Optional server overrides: `DEMO_CAIRN_ADDRESS`, `DEMO_BSC_RPC`.
+
+After login: `cd web && npx vercel link` (existing project) or use `npx vercel --prod` after setting
+the vars in Project Settings -> Environment Variables. Then run `cd web && npx vercel --prod`.
+Remember that the live demo cannot succeed until the registry's attester and auditor keys match the
+deployed contract (see the recovery checklist above; contracts work is still gated on the owner).
+
+#### Deployed temporary vercel smoke
+
+- Home and `/wallet` returned 200 with the new copy; favicon returned 200 as `image/svg+xml`.
+- `/api/demo/session` returned 503 `no_keys` with the friendly message, as expected without keys.

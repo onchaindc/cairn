@@ -2,7 +2,7 @@
 
 // Cairn auditor screen: decrypt the running total (and the cap) for an asset.
 import { useCallback, useState } from "react";
-import { ErrorBox, Field, Panel, RoleNav, SectionLabel, Stat, buttonClass, inputClass, Spinner } from "@/components/ui";
+import { ErrorBox, Field, Panel, RoleNav, SectionLabel, buttonClass, inputClass, Spinner } from "@/components/ui";
 import { PaperResult } from "@/components/PaperResult";
 import { RoleGate } from "@/components/RoleGate";
 import { useWallet } from "@/lib/wallet-context";
@@ -76,14 +76,14 @@ function AuditorScreen() {
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="pt-2">
         <SectionLabel>Wallet mode</SectionLabel>
-        <h1 className="mt-2 font-heading text-2xl font-semibold text-fg sm:text-3xl">Decrypt the running total</h1>
+        <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Decrypt the running total</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">
           The auditor, set at deployment, can decrypt the total pledged against an asset and its cap. Individual
           lenders&apos; amounts and identities stay hidden from the auditor too. The contract only ever reveals the
           aggregate.
         </p>
-        <p className="mt-2 text-xs text-muted">
-          This screen is gated. Only the auditor wallet {shortAddress(DEPLOY_RECORDS.auditor)} can decrypt here.
+        <p className="mt-2 text-xs leading-relaxed text-muted">
+          Only the auditor wallet {shortAddress(DEPLOY_RECORDS.auditor)} can decrypt here.
         </p>
       </header>
 
@@ -103,7 +103,7 @@ function AuditorScreen() {
               onClick={useLastAsset}
               className="min-h-[44px] shrink-0 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-fg hover:border-muted/50"
             >
-              Use last
+              Use last asset
             </button>
           </div>
         </Field>
@@ -118,15 +118,25 @@ function AuditorScreen() {
         </ErrorBox>
       )}
       {phase === "done" && registered === true && totals && (
-        <PaperResult verdict="plain" title="Decrypted for the auditor only">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Stat label="Total pledged" value={totals.total !== null ? String(totals.total) : "unknown"} />
-            <Stat label="Value cap" value={totals.cap !== null ? String(totals.cap) : "unknown"} />
+        <PaperResult verdict="plain" eyebrow="Auditor view" title="Decrypted for the auditor only">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="font-mono text-[11px] tracking-[0.06em] text-ink/60">Total pledged</p>
+              <p className="mt-1 font-mono text-4xl font-medium leading-none tracking-tight">
+                {totals.total !== null ? String(totals.total) : "Unknown"}
+              </p>
+            </div>
+            <div>
+              <p className="font-mono text-[11px] tracking-[0.06em] text-ink/60">Value cap</p>
+              <p className="mt-1 font-mono text-4xl font-medium leading-none tracking-tight">
+                {totals.cap !== null ? String(totals.cap) : "Unknown"}
+              </p>
+            </div>
           </div>
           {totals.total !== null && totals.cap !== null && totals.total > totals.cap && (
             <p className="mt-3">The total exceeds the cap. This should be impossible; investigate before trusting totals.</p>
           )}
-          <p className="mt-3 text-xs text-muted">
+          <p className="mt-4 text-xs text-ink/60">
             You see the aggregate only. Individual pledges and decisions stay encrypted for you as well.
           </p>
         </PaperResult>

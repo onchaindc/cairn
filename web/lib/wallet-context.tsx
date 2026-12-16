@@ -93,7 +93,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         setAccount(restored.accounts[0] as Address);
         void refreshChain(restored.provider);
       } catch {
-        // stale session / no relay reachability — user simply reconnects
+        // stale session or no relay reachability: the user simply reconnects
       }
     })();
     return () => {
@@ -165,7 +165,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
           setError(
             kind === "walletconnect"
               ? "Could not finish the WalletConnect session. Scan the QR again with your mobile wallet."
-              : "Could not reach your wallet. Make sure MetaMask or Binance Wallet is unlocked, then retry.",
+              : "Could not reach your wallet. Open MetaMask or Binance Wallet, then retry.",
           );
         }
       } finally {

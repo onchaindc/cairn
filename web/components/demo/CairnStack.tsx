@@ -1,71 +1,66 @@
 "use client";
 
-// The one centerpiece of the demo screen: a stacked-stone cairn.
-// The three stone-colored stones at the bottom are the asset itself.
-// Each accepted pledge adds one frosted stone above the pile. Stone size is
-// fixed per slot: it never encodes the pledged amount (amounts stay hidden).
-// The dashed gold cap line marks the encrypted cap. A rejected pledge shows a
-// dashed red stone that slides off to the side (400ms, honoring
-// prefers-reduced-motion; without motion it is removed without movement).
+// The single centerpiece on the demo screen: a stacked-stone cairn.
+// The three warm-grey stones at the bottom are the asset. Each accepted pledge
+// adds one fixed-size frosted stone above the pile, showing only "••••" and a
+// lock. Size never encodes the amount. The dashed gold cap line marks the
+// encrypted cap. A rejected pledge shows a dashed red stone that slides off to
+// the side in 400ms (no slide under prefers-reduced-motion).
 
 interface Slot {
-  x: number;
   y: number;
-  w: number;
-  h: number;
 }
 
-// Base pile (the asset) and the accepted-pledge slots above it.
-const BASE: Slot[] = [
-  { x: 88, y: 168, w: 144, h: 34 },
-  { x: 103, y: 136, w: 114, h: 30 },
-  { x: 118, y: 108, w: 84, h: 26 },
-];
-const SLOTS: Slot[] = [
-  { x: 130, y: 82, w: 60, h: 24 },
-  { x: 136, y: 58, w: 48, h: 22 },
-  { x: 140, y: 36, w: 40, h: 20 },
-];
+// All accepted-pledge stones share one size. The slot list only fixes the
+// vertical position, bottom to top.
+const STONE_X = 128;
+const STONE_W = 104;
+const STONE_H = 26;
+const STONE_RX = 13;
+const SLOTS: Slot[] = [{ y: 158 }, { y: 128 }, { y: 98 }, { y: 68 }, { y: 38 }];
 const MAX_VISIBLE = SLOTS.length;
+const CENTER_X = 180;
+
+function FourDots({ x, y, color, opacity = 0.85 }: { x: number; y: number; color: string; opacity?: number }) {
+  return (
+    <g fill={color} opacity={opacity}>
+      <circle cx={x - 15} cy={y} r={1.7} />
+      <circle cx={x - 8} cy={y} r={1.7} />
+      <circle cx={x - 1} cy={y} r={1.7} />
+      <circle cx={x + 6} cy={y} r={1.7} />
+    </g>
+  );
+}
 
 function Lock({ x, y }: { x: number; y: number }) {
   return (
-    <g transform={`translate(${x} ${y})`} opacity="0.75">
-      <rect x="0" y="3" width="8" height="6" rx="1.5" fill="#F2EFE6" />
-      <path d="M2 3 V1.8 a2 2 0 0 1 4 0 V3" fill="none" stroke="#F2EFE6" strokeWidth="1.2" />
+    <g transform={`translate(${x} ${y})`} opacity="0.85">
+      <rect x="0" y="3.5" width="8.5" height="6.5" rx="1.5" fill="#F2EFE6" />
+      <path d="M2.2 3.5 V2.2 a2.05 2.05 0 0 1 4.1 0 V3.5" fill="none" stroke="#F2EFE6" strokeWidth="1.2" />
     </g>
   );
 }
 
 function FrostedStone({ slot }: { slot: Slot }) {
-  const cx = slot.x + slot.w / 2;
-  const cy = slot.y + slot.h / 2;
+  const cy = slot.y + STONE_H / 2;
+  const dotsX = CENTER_X - 8;
+  const lockX = CENTER_X + 15;
   return (
     <g>
       <rect
-        x={slot.x}
+        x={STONE_X}
         y={slot.y}
-        width={slot.w}
-        height={slot.h}
-        rx={slot.h / 2}
+        width={STONE_W}
+        height={STONE_H}
+        rx={STONE_RX}
         fill="#F2EFE6"
-        fillOpacity="0.10"
+        fillOpacity="0.07"
         stroke="#F2EFE6"
-        strokeOpacity="0.35"
+        strokeOpacity="0.38"
         strokeWidth="1"
       />
-      <text
-        x={cx - 5}
-        y={cy + 3.5}
-        textAnchor="middle"
-        fontSize="9"
-        fill="#F2EFE6"
-        fillOpacity="0.7"
-        style={{ fontFamily: "var(--font-mono)", letterSpacing: "1px" }}
-      >
-        &bull;&bull;&bull;&bull;
-      </text>
-      <Lock x={cx + 7} y={cy - 6} />
+      <FourDots x={dotsX} y={cy} color="#F2EFE6" />
+      <Lock x={lockX} y={cy - 5} />
     </g>
   );
 }
@@ -73,90 +68,87 @@ function FrostedStone({ slot }: { slot: Slot }) {
 export function CairnStack({
   acceptedCount,
   showRejected,
-  hiddenCount = 0,
+  rejectKey,
+  revealedTotal = null,
 }: {
   acceptedCount: number;
   showRejected: boolean;
-  hiddenCount?: number;
+  rejectKey: number;
+  revealedTotal?: string | null;
 }) {
   const visible = Math.min(acceptedCount, MAX_VISIBLE);
-  const nextSlot = SLOTS[Math.min(visible, MAX_VISIBLE - 1)];
-  const rejectSlot: Slot = {
-    x: nextSlot.x + 76,
-    y: nextSlot.y,
-    w: nextSlot.w,
-    h: nextSlot.h,
-  };
+  const rejectedSlot = SLOTS[Math.min(visible, MAX_VISIBLE - 1)];
+  const hiddenCount = Math.max(0, acceptedCount - MAX_VISIBLE);
+  const totalLabel = revealedTotal !== null ? `total pledged: ${revealedTotal}` : "total pledged: hidden";
 
   return (
-    <svg viewBox="0 0 320 236" className="h-auto w-full" role="img" aria-label="Stacked stones: one frosted stone per accepted pledge, cap line above, total hidden">
+    <svg
+      viewBox="0 0 360 340"
+      className="mx-auto block h-auto w-full max-w-[460px]"
+      role="img"
+      aria-label={`Stacked stones. ${acceptedCount} accepted ${acceptedCount === 1 ? "pledge" : "pledges"}, ${totalLabel}.`}
+    >
       {/* encrypted cap line (gold, dashed) */}
-      <text x="40" y="16" fontSize="10" fill="#9A958A" style={{ fontFamily: "var(--font-mono)" }}>
+      <text x="26" y="17" fontSize="14" fill="#9A958A" style={{ fontFamily: "var(--font-mono)" }}>
         cap, encrypted
       </text>
-      <line x1="40" y1="22" x2="280" y2="22" stroke="#FFD208" strokeWidth="1.5" strokeDasharray="6 4" />
+      <line x1="26" y1="31" x2="334" y2="31" stroke="#FFD208" strokeWidth="1.5" strokeDasharray="5 5" />
+      <line x1="26" y1="26" x2="26" y2="36" stroke="#FFD208" strokeWidth="1.5" />
+      <line x1="334" y1="26" x2="334" y2="36" stroke="#FFD208" strokeWidth="1.5" />
 
-      {/* base pile: the asset */}
-      {BASE.map((s, i) => (
-        <rect
-          key={i}
-          x={s.x}
-          y={s.y}
-          width={s.w}
-          height={s.h}
-          rx={s.h / 2}
-          fill={["#3A3731", "#4A463F", "#55504A"][i]}
-          stroke="#26241F"
-          strokeWidth="1"
-        />
+      {/* ledger baseline */}
+      <line x1="26" y1="306" x2="334" y2="306" stroke="#26241F" strokeWidth="1" />
+
+      {/* the asset: three stone tones */}
+      <rect x="58" y="256" width="244" height="40" rx="20" fill="#3A3731" stroke="#26241F" strokeWidth="1" />
+      <rect x="82" y="222" width="196" height="36" rx="18" fill="#4A463F" stroke="#26241F" strokeWidth="1" />
+      <rect x="108" y="190" width="144" height="32" rx="16" fill="#55504A" stroke="#26241F" strokeWidth="1" />
+
+      {/* accepted pledges: identical frosted stones, no amount shown */}
+      {SLOTS.slice(0, visible).map((slot) => (
+        <FrostedStone key={slot.y} slot={slot} />
       ))}
 
-      {/* accepted pledges: one frosted stone each, fixed size */}
-      {SLOTS.slice(0, visible).map((s, i) => (
-        <FrostedStone key={i} slot={s} />
-      ))}
-      {acceptedCount > MAX_VISIBLE && (
-        <text x={SLOTS[MAX_VISIBLE - 1].x + SLOTS[MAX_VISIBLE - 1].w + 10} y={SLOTS[MAX_VISIBLE - 1].y + 15} fontSize="10" fill="#9A958A" style={{ fontFamily: "var(--font-mono)" }}>
-          +{acceptedCount - MAX_VISIBLE} more
-        </text>
-      )}
       {hiddenCount > 0 && (
-        <text x="292" y={SLOTS[0].y + 15} fontSize="9" fill="#9A958A" opacity="0.8" style={{ fontFamily: "var(--font-mono)" }}>
-          +{hiddenCount}
+        <text
+          x="248"
+          y="174"
+          fontSize="12"
+          fill="#9A958A"
+          style={{ fontFamily: "var(--font-mono)" }}
+        >
+          +{hiddenCount} more
         </text>
       )}
 
-      {/* rejected pledge: dashed red stone sliding off the side */}
+      {/* rejected pledge: dashed red stone leaves to the right */}
       {showRejected && (
-        <g className="reject-stone">
+        <g key={rejectKey} className="reject-stone">
           <rect
-            x={rejectSlot.x}
-            y={rejectSlot.y}
-            width={rejectSlot.w}
-            height={rejectSlot.h}
-            rx={rejectSlot.h / 2}
+            x="246"
+            y={rejectedSlot.y}
+            width={STONE_W}
+            height={STONE_H}
+            rx={STONE_RX}
             fill="#E5634D"
             fillOpacity="0.08"
             stroke="#E5634D"
             strokeWidth="1.2"
             strokeDasharray="4 3"
           />
-          <text
-            x={rejectSlot.x + rejectSlot.w / 2}
-            y={rejectSlot.y + rejectSlot.h / 2 + 3.5}
-            textAnchor="middle"
-            fontSize="9"
-            fill="#E5634D"
-            style={{ fontFamily: "var(--font-mono)", letterSpacing: "1px" }}
-          >
-            &bull;&bull;&bull;&bull;
-          </text>
+          <FourDots x={246 + STONE_W / 2} y={rejectedSlot.y + STONE_H / 2} color="#E5634D" opacity={0.75} />
         </g>
       )}
 
-      {/* status labels */}
-      <text x="160" y="222" textAnchor="middle" fontSize="10" fill="#9A958A" style={{ fontFamily: "var(--font-mono)" }}>
-        total pledged: hidden
+      <text
+        x={CENTER_X}
+        y="329"
+        textAnchor="middle"
+        fontSize="14"
+        fill={revealedTotal !== null ? "#F2EFE6" : "#9A958A"}
+        style={{ fontFamily: "var(--font-mono)" }}
+      >
+        {totalLabel}
       </text>
     </svg>
   );

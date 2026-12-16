@@ -1,67 +1,50 @@
 "use client";
 
-// Header wallet controls. WalletConnect is the primary wallet infrastructure
-// (owner directive); an injected browser wallet stays as the secondary path.
-// Both controls sit side by side in normal flow: no dropdowns, no overlays,
-// no animation. Connected state: kind chip, address link, network-switch
-// prompt when needed, and a disconnect button.
+// Top-bar wallet control. Logged out it is the single "Use my wallet" entry
+// into wallet mode. Logged in it shows the connected address and keeps the
+// network switch close at hand. WalletConnect and browser-wallet choices live
+// in the wallet hub and on every role screen.
+import Link from "next/link";
 import { useWallet } from "@/lib/wallet-context";
 import { shortAddress } from "@/lib/config";
 
 export function ConnectButton() {
-  const { account, walletKind, chainOk, connectingKind, connect, disconnect, switchChain } = useWallet();
+  const { account, chainOk, disconnect, switchChain } = useWallet();
 
   if (!account) {
     return (
-      <div className="flex shrink-0 items-center gap-2">
-        <button
-          onClick={() => void connect("injected")}
-          disabled={connectingKind !== null}
-          className="min-h-[44px] shrink-0 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium text-fg hover:border-muted/50 disabled:cursor-not-allowed disabled:opacity-60"
-          title="Connect a browser wallet (MetaMask, Binance Wallet)"
-        >
-          {connectingKind === "injected" ? "Connecting..." : "Browser wallet"}
-        </button>
-        <button
-          onClick={() => void connect("walletconnect")}
-          disabled={connectingKind !== null}
-          className="min-h-[44px] shrink-0 rounded-xl bg-gold px-3 py-2 text-sm font-semibold text-ink hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
-          title="Connect any mobile wallet by scanning the WalletConnect QR code"
-        >
-          {connectingKind === "walletconnect" ? "Opening..." : "Use my wallet"}
-        </button>
-      </div>
+      <Link
+        href="/wallet"
+        className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-gold px-4 text-sm font-semibold text-ink transition-colors hover:bg-gold/90"
+      >
+        Use my wallet
+      </Link>
     );
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
       {!chainOk && (
         <button
+          type="button"
           onClick={() => void switchChain()}
-          className="min-h-[44px] rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-fg hover:border-muted/50"
+          className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-line bg-surface px-3 text-xs font-medium text-fg transition-colors hover:border-muted"
           title="Switch your wallet to BNB Smart Chain testnet"
         >
-          Wrong network. Switch
+          Switch to BSC testnet
         </button>
       )}
-      {walletKind === "walletconnect" && (
-        <span className="hidden rounded-full border border-line px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-muted sm:inline">
-          WC
-        </span>
-      )}
-      <a
-        href={`https://testnet.bscscan.com/address/${account}`}
-        target="_blank"
-        rel="noreferrer"
-        className="min-h-[44px] rounded-xl border border-line bg-surface px-3 py-2 font-mono text-xs text-fg hover:border-muted/50 sm:min-h-0"
-        title="View your address on BscScan"
+      <Link
+        href="/wallet"
+        title="Open wallet mode"
+        className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-line bg-surface px-3 font-mono text-xs text-fg transition-colors hover:border-muted"
       >
         {shortAddress(account)}
-      </a>
+      </Link>
       <button
+        type="button"
         onClick={() => void disconnect()}
-        className="min-h-[44px] rounded-xl px-3 py-2 text-xs font-medium text-muted hover:text-fg sm:min-h-0"
+        className="inline-flex min-h-[44px] items-center justify-center px-2 text-xs font-medium text-muted transition-colors hover:text-fg"
         title="Disconnect the wallet"
       >
         Disconnect

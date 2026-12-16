@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 
 // Server-side demo engine. Holds the demo wallet keys (server env vars only,
 // never sent to the browser), talks to the deployed Cairn registry on BSC
@@ -14,7 +15,6 @@ import {
   http,
   getAddress,
   keccak256,
-  toHex,
   type Account,
   type Address,
   type WalletClient,
@@ -77,17 +77,17 @@ export type DemoErrorCode = "no_keys" | "out_of_funds" | "rate_limited" | "no_se
 export function friendlyDemoError(code: DemoErrorCode): string {
   switch (code) {
     case "no_keys":
-      return "The live demo wallets are not configured on this server yet. Watch the recorded run below, or try again later.";
+      return "The live demo wallets are not set up on this server yet. Use the recorded run or try again later.";
     case "out_of_funds":
-      return "The demo wallets are out of testnet BNB right now. Watch the recorded run below instead.";
+      return "The demo wallets are out of testnet BNB right now. Use the recorded run instead.";
     case "rate_limited":
-      return "Too many demo requests from your network. Wait a few minutes, then try again.";
+      return "Too many requests from this network. Wait a few minutes, then try again.";
     case "no_session":
-      return "This demo session expired. Start a new demo to get a fresh asset.";
+      return "This demo expired. Start a new demo to get a fresh asset.";
     case "bad_request":
-      return "That request was not valid. Start a new demo and try again.";
+      return "That request did not work. Start a new demo and try again.";
     case "chain_error":
-      return "The live demo hit a testnet problem. Start a new demo, or watch the recorded run below.";
+      return "The live demo hit a testnet problem. Start a new demo, or use the recorded run.";
   }
 }
 
@@ -307,7 +307,7 @@ export async function createSession(): Promise<CreateSessionResult> {
   const sdk = sdkFor(client);
   const pc = getPublicClient();
 
-  const assetId = keccak256(toHex(`cairn-demo-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`));
+  const assetId = keccak256(randomBytes(32));
   try {
     const capEnc = await sdk.encrypt({
       values: [{ value: DEMO_CAP, type: "euint64" }],

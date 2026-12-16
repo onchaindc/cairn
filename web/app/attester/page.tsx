@@ -2,12 +2,12 @@
 
 // Cairn attester screen: register an asset with an encrypted value cap.
 import { useCallback, useState } from "react";
-import { CopyButton, ErrorBox, Field, Panel, RoleNav, SectionLabel, TxLink, buttonClass, inputClass, Spinner } from "@/components/ui";
+import { CopyButton, ErrorBox, Field, Panel, RoleNav, SectionLabel, buttonClass, inputClass, Spinner } from "@/components/ui";
 import { PaperResult } from "@/components/PaperResult";
 import { RoleGate } from "@/components/RoleGate";
 import { useWallet } from "@/lib/wallet-context";
 import { friendlyError, randomAssetId, sendTx } from "@/lib/cairn";
-import { CAIRN_ADDRESS, DEPLOY_RECORDS, rememberAsset, shortAddress } from "@/lib/config";
+import { ATTEMPT_FEE_BNB, CAIRN_ADDRESS, DEPLOY_RECORDS, MAX_ATTEMPTS, rememberAsset, shortAddress } from "@/lib/config";
 import { encryptUint64, getZamaSdk, getWalletClient } from "@/lib/zama";
 import type { Address } from "viem";
 
@@ -67,13 +67,13 @@ function AttesterScreen() {
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="pt-2">
         <SectionLabel>Wallet mode</SectionLabel>
-        <h1 className="mt-2 font-heading text-2xl font-semibold text-fg sm:text-3xl">Register an asset</h1>
+        <h1 className="mt-2 font-heading text-3xl font-semibold tracking-tight text-fg sm:text-4xl">Register an asset</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">
           The cap value is encrypted in your browser with Zama FHE and bound to this contract and your address. It stays
           unreadable on-chain. You and the auditor can decrypt it later.
         </p>
-        <p className="mt-2 text-xs text-muted">
-          This screen is gated. Only the attester wallet {shortAddress(DEPLOY_RECORDS.attester)} can register assets.
+        <p className="mt-2 text-xs leading-relaxed text-muted">
+          Only the attester wallet {shortAddress(DEPLOY_RECORDS.attester)} can register assets.
         </p>
       </header>
 
@@ -119,17 +119,19 @@ function AttesterScreen() {
       </Panel>
 
       {phase === "done" && tx && assetId && (
-        <PaperResult verdict="plain" title="Asset registered" tx={tx}>
+        <PaperResult verdict="plain" eyebrow="Attester view" title="Asset registered" tx={tx}>
           <p>The encrypted cap is stored on-chain. Lenders can now pledge against it.</p>
-          <div className="mt-3 rounded-xl border border-ink/20 bg-bg p-3">
-            <p className="text-xs uppercase tracking-wider text-muted">Asset id. Share it with lenders</p>
+          <div className="mt-3 border-t border-ink/20 pt-3">
+            <p className="font-mono text-[11px] tracking-[0.06em] text-ink/60">
+              Asset id to share with lenders
+            </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <code className="break-hex font-mono text-sm text-fg">{assetId}</code>
-              <CopyButton value={assetId} />
+              <code className="break-hex min-w-0 font-mono text-xs text-ink">{assetId}</code>
+              <CopyButton value={assetId} tone="paper" />
             </div>
           </div>
-          <p className="mt-2 text-xs text-muted">
-            Saved in this browser: the Lender and Auditor screens offer a one-click use of the last registered asset.
+          <p className="mt-2 text-xs text-ink/60">
+            Saved in this browser. The Lender and Auditor screens offer it as the last asset.
           </p>
         </PaperResult>
       )}
@@ -139,11 +141,11 @@ function AttesterScreen() {
         </ErrorBox>
       )}
 
-      <Panel title="Anti-probing policy" subtitle="Why pledging is rate-limited and metered">
+      <Panel title="Anti-probing policy" subtitle="Why pledging is metered">
         <p className="text-sm leading-relaxed text-muted">
-          Each pledge attempt costs a small fee (0.001 BNB) and every lender gets at most{" "}
-          <b className="text-fg">5 attempts</b> per asset. Without this, a lender could search for the remaining room by
-          trying amounts. The threat model in the repository has the full analysis.
+          Each pledge attempt costs {ATTEMPT_FEE_BNB} tBNB and every lender gets at most{" "}
+          <b className="text-fg">{MAX_ATTEMPTS} attempts</b> per asset. Without this, a lender could search for the
+          remaining room by trying amounts. The threat model in the repository has the full analysis.
         </p>
       </Panel>
     </div>

@@ -37,6 +37,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  themeColor: "#0B0B0A",
 };
 
 const REPO = "https://github.com/onchaindc/cairn";
@@ -47,12 +48,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={`${fraunces.variable} ${plexSans.variable} ${plexMono.variable}`}>
       <body className="min-h-screen antialiased">
         <WalletProvider>
-          <header className="sticky top-0 z-10 border-b border-line bg-bg">
-            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-              <Link href="/" className="flex shrink-0 items-center gap-2.5">
-                <Logo size={28} />
-                <span className="font-heading text-xl font-semibold tracking-tight text-fg">Cairn</span>
-                <span className="hidden rounded-full border border-line px-2.5 py-1 font-mono text-[11px] text-muted sm:inline">
+          <header className="sticky top-0 z-20 border-b border-line bg-bg">
+            <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:px-6">
+              <Link href="/" className="flex min-h-[44px] shrink-0 items-center gap-2.5" aria-label="Cairn home">
+                <Logo size={26} />
+                <span className="font-heading text-[1.35rem] font-semibold leading-none tracking-[-0.02em] text-fg">
+                  Cairn
+                </span>
+                <span className="inline-flex min-h-6 items-center rounded-full border border-line px-2.5 font-mono text-[10px] leading-none text-muted">
                   BSC testnet
                 </span>
               </Link>
@@ -60,26 +63,40 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </div>
           </header>
           <HeaderBanner />
-          <main className="mx-auto max-w-5xl px-4 pb-16 pt-8 sm:px-6">{children}</main>
+          <main className="mx-auto w-full max-w-[1120px] px-4 pb-20 pt-7 sm:px-6 sm:pt-10">{children}</main>
           <footer className="border-t border-line">
-            <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-8 text-sm text-muted sm:px-6">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <a href={REPO} target="_blank" rel="noreferrer" className="underline decoration-dotted underline-offset-4 hover:text-fg">
+            <div className="mx-auto flex max-w-[1120px] flex-col gap-3 px-4 py-7 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+              <div className="flex items-center gap-2.5 text-sm text-muted">
+                <Logo size={18} />
+                <p>Built on Zama Protocol and BNB Smart Chain</p>
+              </div>
+              <nav aria-label="Project links" className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+                <a
+                  href={REPO}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-[44px] items-center underline decoration-muted/50 underline-offset-4 transition-colors hover:text-fg hover:decoration-fg"
+                >
                   GitHub repository
                 </a>
                 <a
                   href={explorerAddress(CAIRN_ADDRESS)}
                   target="_blank"
                   rel="noreferrer"
-                  className="break-hex font-mono text-xs underline decoration-dotted underline-offset-4 hover:text-fg"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 text-muted transition-colors hover:text-fg"
                 >
-                  Registry contract {shortAddress(CAIRN_ADDRESS)}
+                  <span className="underline decoration-muted/50 underline-offset-4">Registry contract</span>
+                  <span className="font-mono text-xs">{shortAddress(CAIRN_ADDRESS)}</span>
                 </a>
-                <a href={THREAT_MODEL} target="_blank" rel="noreferrer" className="underline decoration-dotted underline-offset-4 hover:text-fg">
+                <a
+                  href={THREAT_MODEL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-[44px] items-center underline decoration-muted/50 underline-offset-4 transition-colors hover:text-fg hover:decoration-fg"
+                >
                   Threat model
                 </a>
-              </div>
-              <p>Built on Zama Protocol and BNB Smart Chain. Testnet software for the BNB Privacy Hackathon.</p>
+              </nav>
             </div>
           </footer>
         </WalletProvider>
