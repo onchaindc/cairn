@@ -17,7 +17,7 @@ export function isWcConfigured(): boolean {
 
 // Deployed Cairn registry on BSC testnet (chain 97). Baked in as the default so
 // the app is never left unconfigured; NEXT_PUBLIC_CAIRN_ADDRESS overrides it.
-const DEFAULT_CAIRN_ADDRESS = "0x47b8cf43927dd5f6f85f1a0d1d929c9570953fda";
+const DEFAULT_CAIRN_ADDRESS = "0x7fdf15eb5d3f93d2792b0f71b42ce4bdd012a97f";
 export const CAIRN_ADDRESS = (process.env.NEXT_PUBLIC_CAIRN_ADDRESS || DEFAULT_CAIRN_ADDRESS) as `0x${string}`;
 
 export function isCairnConfigured(): boolean {
@@ -30,16 +30,16 @@ export const MAX_ATTEMPTS = 5; // mirrors the contract constant
 
 // Public demo deployment records (private keys are NOT here — they live in the
 // gitignored contracts/.env on the operator machine and are never shipped).
-// Set 2 (2026-12-17): the first wallet set was lost with the recycled sandbox;
-// these are the live demo wallets.
+// Set 3 (2026-12-17): sets 1 and 2 were lost to sandbox recycles; set 3 keys are
+// held by the owner (handoff file) and drive the registry below.
 export const DEPLOY_RECORDS = {
   cairn: CAIRN_ADDRESS,
-  fheCounter: "0x72d7732863257598ba858adc0cf85ef1efab48a2",
-  deployer: "0x604d2539B9Bf5bb2Bf0A87D601587C5f28Db42Cb",
-  attester: "0x604d2539B9Bf5bb2Bf0A87D601587C5f28Db42Cb",
-  auditor: "0x4C82A46c4e00271Ef7Be8D3A6b704B5FafD2C5e4",
-  lenderA: "0x051696e5815A15a26a50FfF781f6E6f738c6E283",
-  lenderB: "0x961BB96698f3a2C8f4Fb52ebeBfAfAaA6eec2A4F",
+  fheCounter: "0x72d7732863257598ba858adc0cf85ef1efab48a2", // round 1; not redeployed (D24)
+  deployer: "0x2151fCBCA663B4129daCF4aceB380c708796d4f6",
+  attester: "0x2151fCBCA663B4129daCF4aceB380c708796d4f6",
+  auditor: "0x04345c1E68a96083F703c63B57Be82b3Fa3B6EAb",
+  lenderA: "0xD3F97fbe6f5D28e8310Fd6Fe7B00B66Ed927DaA0",
+  lenderB: "0x6121DEfD704FA4d1F1518653B7b545493Eaff97a",
 } as const;
 
 export function shortAddress(address: string): string {

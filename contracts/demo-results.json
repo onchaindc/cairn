@@ -1,0 +1,39 @@
+{
+  "steps": [
+    {
+      "step": "setup",
+      "cairn": "0x7fdf15eb5d3f93d2792b0f71b42ce4bdd012a97f",
+      "assetId": "0x4158a4901d6c7f9d0c1b46e3c59769fcf7b603c2a487bc88c07484bc3b24f129",
+      "attemptFee": "0.001 BNB"
+    },
+    {
+      "step": "1) attester registered asset (encrypted cap = 100)",
+      "tx": "0x8f59e846b470ce44f37e9c77abcdc0ba6db008df6ce446d0189e969e2e592f2f",
+      "status": "success"
+    },
+    {
+      "step": "2) lender A pledged 60",
+      "tx": "0xbe269c85e19ed8354c48721563eb100d186d3242ae9003d600e16849a70ee6ae",
+      "decision": true,
+      "acceptedAmount": "60"
+    },
+    {
+      "step": "3) lender B pledged 60 (over remaining room)",
+      "tx": "0x77a8e9af5c834adeac97a31c63ea7154bba9d05489f404d94dae1c0e9fabd4ed",
+      "decision": false,
+      "acceptedAmount": "0"
+    },
+    {
+      "step": "4) lender B attempted to read lender A pledged amount",
+      "blockedByAcl": true
+    },
+    {
+      "step": "5) auditor decrypted running total",
+      "total": "60"
+    },
+    {
+      "step": "DEMO OK — the demo story holds: A accepted (60), B rejected, B blind, auditor sees total"
+    }
+  ],
+  "assetId": "0x4158a4901d6c7f9d0c1b46e3c59769fcf7b603c2a487bc88c07484bc3b24f129"
+}

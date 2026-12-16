@@ -30,10 +30,10 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
       exact-cap boundary, zero amount, release frees room, lender cannot decrypt another lender's
       pledge, auditor can decrypt total, unauthorized registerAsset reverts, attempt limit.
       [x] DONE 2026-12-16 - 9/9 Cairn cases green (12/12 with template tests).
-- [ ] Task 3: Deploy to BSC testnet and run a scripted demo scenario. Record addresses and tx hashes.
-      (Round 2 in progress: wallet set 3 generated 2026-12-17, keys handed to the owner via a
-      download file per D23 — owner funds the deployer/attester with ~0.05 tBNB, everything else
-      is script-driven. See the Task 3 log.)
+- [x] Task 3: Deploy to BSC testnet and run a scripted demo scenario. Record addresses and tx hashes.
+      [x] DONE round 1 2026-12-16 (Task 1 on-chain proof + Cairn 0x47b8cf43...; registry retired D19).
+      [x] DONE round 2 2026-12-17 with wallet set 3 (D23): fresh registry 0x7fdf15eb5d3f93d2792b0f71b42ce4bdd012a97f,
+          scripted demo ran end to end, all tx hashes recorded in the Task 3 log + demo-results.json + replay.
 - [x] Task 4: Frontend. Wallet connect with BSC testnet switch — WalletConnect (primary) + injected
       browser wallet. Screens: Attester (register asset), Lender (encrypt amount in browser, pledge,
       decrypt accept or reject), Auditor (decrypt total). Live preview hosted; Vercel steps below.
@@ -111,7 +111,8 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D20 | Design tokens fixed to the owner's gold ledger spec: bg #0B0B0A, surface #141413, line #26241F, stones #3A3731/#4A463F/#55504A, text #F2EFE6, muted #9A958A, gold #FFD208 as the only accent (primary buttons, active tab, cap line), reject red #E5634D for rejections only, paper #F4EFE2 / ink #1B1A17 / stamp #B3402C for result cards only. Fonts via next/font/google: Fraunces (headings), IBM Plex Sans (body), IBM Plex Mono (addresses/ciphertext). 12px radius, 1px lines, no gradients, no glow, no heavy shadows, favicon = gold stones SVG | Owner spec, strict. Green has been removed everywhere (the old emerald palette is gone). |
 | D21 | Explorer links switched to testnet.bscscan.com for every tx (home demo, replay, role screens, header address chip) | Owner spec: "Show a BscScan link for every transaction"; replaces testnet.bnbchain.org. |
 | D22 | Web lint = `next lint` with eslint-config-next 15.5.31 + eslint 9.39.5 (a deprecation warning prints, functional on Next 15) | Owner asked for "build and lint"; flat-config ESLint CLI migration deferred to a quiet day. |
-| D23 | Wallet set 3 generated (deployer/attester 0x2151fCBCA663B4129daCF4aceB380c708796d4f6, auditor 0x04345c1E68a96083F703c63B57Be82b3Fa3B6EAb, lenderA 0xD3F97fbe6f5D28e8310Fd6Fe7B00B66Ed927DaA0, lenderB 0x6121DEfD704FA4d1F1518653B7b545493Eaff97a). Owner funds ONLY the deployer/attester (~0.05 tBNB); new scripts/fund-lenders.ts splits a 0.01 tBNB stipend to each lender; auditor needs no funds. Keys are handed to the owner in a download file (cairn-demo-keys-set3.txt) to store outside the sandbox, and copied into web/.env.local for local dev | Two wallet sets were already lost to sandbox recycles (D13/D19); the handoff file makes the owner the durable copy. Single-fund + distributor means one faucet trip instead of three. The four roles must be four DIFFERENT addresses because the demo's privacy story (two independent lenders, role-gated attester/auditor) is enforced per-address by the contract. |
+| D23 | Wallet set 3 generated (deployer/attester 0x2151fCBCA663B4129daCF4aceB380c708796d4f6, auditor 0x04345c1E68a96083F703c63B57Be82b3Fa3B6EAb, lenderA 0xD3F97fbe6f5D28e8310Fd6Fe7B00B66Ed927DaA0, lenderB 0x6121DEfD704FA4d1F1518653B7b545493Eaff97a). Owner funds ONLY the deployer/attester; scripts/fund-lenders.ts splits a 0.005 tBNB stipend to each lender; auditor needs no funds. Keys are handed to the owner in a download file (cairn-demo-keys-set3.txt) to store outside the sandbox, and copied into web/.env.local for local dev | Two wallet sets were already lost to sandbox recycles (D13/D19); the handoff file makes the owner the durable copy. Single-fund + distributor means one faucet trip instead of three. The four roles must be four DIFFERENT addresses because the demo's privacy story (two independent lenders, role-gated attester/auditor) is enforced per-address by the contract. |
+| D24 | Round 2 skips the Task 1 FHECounter redeploy + hello-world run: the on-chain encrypted-write/decrypt proof already exists from round 1 (0x72d77328..., see Task 1 log), so burning set-3 gas to repeat it adds no information. Only the role-critical registry is redeployed. Also recorded: demo-scenario.ts completes all steps and writes demo-results.json but the node process does not exit on its own (SDK/KMS keepalive holds the event loop); treat a silent hang after the DEMO OK file write as success and kill it | Saves budget (owner funded 0.025 tBNB, not 0.05) and avoids a redundant 10-minute wait. The quirk affects only interactive runs, not CI or the web routes. |
 
 ## Task log
 
@@ -197,14 +198,37 @@ Status: DONE 2026-12-16 — 9/9 required cases pass (12/12 with template tests)
 
 ### Task 3 — Deploy Cairn to BSC testnet + scripted demo
 
-Status: ROUND 2 IN PROGRESS (2026-12-17). Wallet set 3 generated and handed to the owner (D23).
-The old registry (0x47b8cf43...) is retired — its attester key was set-1, lost. A fresh registry
-will be deployed with the set-3 deployer as attester as soon as the owner funds it:
+Status: DONE (round 2, 2026-12-17, wallet set 3). The demo story holds on-chain with real txs.
 
-- Owner step 1: fund 0x2151fCBCA663B4129daCF4aceB380c708796d4f6 with ~0.05 tBNB (faucet).
-- Owner step 2: keep the keys file (cairn-demo-keys-set3.txt) outside the sandbox.
-- Then scripts take over: deploy -> fund-lenders -> task1 hello -> demo:bsc -> replay:build.
-  Auditor/lender keys never need faucet trips.
+- Registry (round 2, ACTIVE): **0x7fdf15eb5d3f93d2792b0f71b42ce4bdd012a97f** — deployer/attester
+  0x2151fCBCA663B4129daCF4aceB380c708796d4f6, auditor 0x04345c1E68a96083F703c63B57Be82b3Fa3B6EAb
+  (both set in the constructor; Cairn.sol ctor takes the auditor).
+- Deploy tx + gas: deploy cost 0.00027 tBNB at 0.1 gwei (eth_gasPrice 0x5f5e100 on publicnode).
+- Funded by the owner with 0.025 tBNB (less than the 0.05 estimate — budget managed per D24:
+  no FHECounter redeploy). fund-lenders.ts sent 0.005 tBNB to each lender:
+  - lenderA top-up tx 0x048cbd2d83e66f1d937f48f490f81e4a0d11f38df69665063522af716d1f8e2f
+  - lenderB top-up tx 0xc403d41836e2c5ac342428b20170a7680897709fccd7fcf6f9a3c6a04f176a2e
+- Scripted run (`npm run demo:bsc`), assetId 0x4158a4901d6c7f9d0c1b46e3c59769fcf7b603c2a487bc88c07484bc3b24f129,
+  written to contracts/demo-results.json and consumed by the web replay (`npm run replay:build`):
+  1. Attester registers asset, encrypted cap 100:
+     tx 0x8f59e846b470ce44f37e9c77abcdc0ba6db008df6ce446d0189e969e2e592f2f (success)
+  2. Lender A pledges 60 -> ACCEPTED, acceptedAmount 60:
+     tx 0xbe269c85e19ed8354c48721563eb100d186d3242ae9003d600e16849a70ee6ae
+  3. Lender B pledges 60 -> REJECTED, acceptedAmount 0 (nothing moved):
+     tx 0x77a8e9af5c834adeac97a31c63ea7154bba9d05489f404d94dae1c0e9fabd4ed
+  4. Lender B tries to read Lender A's pledge -> blocked by the ACL.
+  5. Auditor decrypts running total -> 60. "DEMO OK".
+- Balances after the run: deployer 0.0147 tBNB, lenderA 0.0039, lenderB 0.0039 (each lender paid
+  one 0.001 fee + gas; ~3 more pledge attempts each before a top-up is needed — send 0.005 tBNB
+  to the lender addresses in the keys handoff file; the app degrades to the friendly
+  out_of_funds message + replay offer when they run dry).
+- Web wiring after the run: replay-data.json rebuilt (recorded=true, real txs + BscScan links),
+  lib/config.ts default registry address + DEPLOY_RECORDS switched to set 3, web/.env.local got
+  DEMO_CAIRN_ADDRESS, keys handoff file updated with the registry address.
+
+Round 1 (retired): registry 0x47b8cf43927dd5f6f85f1a0d1d929c9570953fda, FHECounter
+0x72d7732863257598ba858adc0cf85ef1efab48a2 (Task 1 on-chain proof — still valid, still linked).
+Set-1 attester key was lost (D13); the round-1 registry is dead weight, kept for the record.
 
 - [x] scripts/demo-scenario.ts — full demo story, re-runnable (unique assetId per run):
       attester registers encrypted cap 100 -> lender A pledges 60 (decrypts accept + accepted=60)
@@ -212,10 +236,8 @@ will be deployed with the set-3 deployer as attester as soon as the owner funds 
       blocked by ACL -> auditor decrypts running total = 60. Writes contracts/demo-results.json
       with every tx hash; fails loudly if any assertion of the story breaks.
 - [x] npm scripts: `deploy:cairn:bsc` (Ignition, auditor from AUDITOR_ADDRESS) and `demo:bsc`
-- [ ] Run once tBNB lands: `npm run deploy:bsc` -> `npm run task1` -> `npm run deploy:cairn:bsc`
-      -> set CAIRN_ADDRESS -> `npm run demo:bsc`. Then record here: FHECounter address/tx,
-      Cairn address/tx, demo tx hashes, demo-results.json content.
-- Records: (pending funding)
+- [x] Run (round 2, 2026-12-17): deploy-direct with CONTRACT_NAME=Cairn -> fund-lenders 0.005 ->
+      demo:bsc. All txs recorded above and in demo-results.json; replay built from the real run.
 
 ### Task 4 — Frontend (/web)
 
