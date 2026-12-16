@@ -1,15 +1,37 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import { ConnectButton } from "@/components/ConnectButton";
 import { HeaderBanner } from "@/components/HeaderBanner";
+import { Logo } from "@/components/Logo";
 import { WalletProvider } from "@/lib/wallet-context";
-import { CAIRN_ADDRESS, shortAddress } from "@/lib/config";
+import { CAIRN_ADDRESS, explorerAddress, shortAddress } from "@/lib/config";
+
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-fraunces",
+  display: "swap",
+});
+
+const plexSans = IBM_Plex_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-plex-sans",
+  display: "swap",
+});
+
+const plexMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500"],
+  variable: "--font-plex-mono",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "Cairn — confidential collateral registry",
+  title: "Cairn: confidential collateral registry",
   description:
-    "Lenders pledge encrypted amounts against encrypted asset caps. Double-pledging stops here; amounts stay private. Built on Zama Protocol, BNB Smart Chain testnet.",
+    "Lenders pledge encrypted amounts against encrypted asset caps. Cairn rejects any pledge that would push the total over the asset's value. Built on Zama Protocol and BNB Smart Chain.",
 };
 
 export const viewport: Viewport = {
@@ -17,66 +39,47 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const nav = [
-  { href: "/attester", label: "Attester" },
-  { href: "/lender", label: "Lender" },
-  { href: "/auditor", label: "Auditor" },
-];
+const REPO = "https://github.com/onchaindc/cairn";
+const THREAT_MODEL = `${REPO}/blob/main/docs/THREAT_MODEL.md`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen text-slate-200 antialiased">
+    <html lang="en" className={`${fraunces.variable} ${plexSans.variable} ${plexMono.variable}`}>
+      <body className="min-h-screen antialiased">
         <WalletProvider>
-          <header className="sticky top-0 z-10 border-b border-white/10 bg-[#070b11]">
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-              <Link href="/" className="flex items-center gap-2">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-500 text-sm font-black text-[#060a0f]">
-                  C
-                </span>
-                <span className="text-lg font-semibold tracking-tight text-white">
-                  Cairn
-                  <span className="ml-2 hidden rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-emerald-300 sm:inline">
-                    BSC testnet
-                  </span>
+          <header className="sticky top-0 z-10 border-b border-line bg-bg">
+            <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+              <Link href="/" className="flex shrink-0 items-center gap-2.5">
+                <Logo size={28} />
+                <span className="font-heading text-xl font-semibold tracking-tight text-fg">Cairn</span>
+                <span className="hidden rounded-full border border-line px-2.5 py-1 font-mono text-[11px] text-muted sm:inline">
+                  BSC testnet
                 </span>
               </Link>
-              <nav className="hidden items-center gap-1 text-sm md:flex">
-                {nav.map((item) => (
-                  <Link
-                    key={item.href}
-                    className="rounded-lg px-3 py-2 text-slate-300 hover:bg-white/5 hover:text-white"
-                    href={item.href}
-                  >
-                    {item.label}
-                  </Link>
-                ))}
-              </nav>
               <ConnectButton />
             </div>
-            <nav className="flex items-center justify-center gap-1 border-t border-white/5 px-4 py-2 text-sm md:hidden">
-              {nav.map((item) => (
-                <Link key={item.href} className="rounded-lg px-3 py-1.5 text-slate-300 hover:bg-white/5" href={item.href}>
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
           </header>
           <HeaderBanner />
-          <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6">{children}</main>
-          <footer className="border-t border-white/5 py-8">
-            <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 text-xs text-slate-500 sm:px-6">
-              <p>
-                Cairn · confidential collateral registry · Zama Protocol (FHEVM) × BNB Smart Chain testnet · registry
-                contract{" "}
-                <Link href="/#deployment" className="font-mono text-slate-400 hover:text-emerald-300">
-                  {shortAddress(CAIRN_ADDRESS)}
-                </Link>
-              </p>
-              <p>
-                Testnet software. Caps are entered by a trusted attester; pledge events reveal pseudonymous lender
-                addresses. See the repo threat model for the full analysis.
-              </p>
+          <main className="mx-auto max-w-5xl px-4 pb-16 pt-8 sm:px-6">{children}</main>
+          <footer className="border-t border-line">
+            <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-8 text-sm text-muted sm:px-6">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                <a href={REPO} target="_blank" rel="noreferrer" className="underline decoration-dotted underline-offset-4 hover:text-fg">
+                  GitHub repository
+                </a>
+                <a
+                  href={explorerAddress(CAIRN_ADDRESS)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="break-hex font-mono text-xs underline decoration-dotted underline-offset-4 hover:text-fg"
+                >
+                  Registry contract {shortAddress(CAIRN_ADDRESS)}
+                </a>
+                <a href={THREAT_MODEL} target="_blank" rel="noreferrer" className="underline decoration-dotted underline-offset-4 hover:text-fg">
+                  Threat model
+                </a>
+              </div>
+              <p>Built on Zama Protocol and BNB Smart Chain. Testnet software for the BNB Privacy Hackathon.</p>
             </div>
           </footer>
         </WalletProvider>

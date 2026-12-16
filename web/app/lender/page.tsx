@@ -3,9 +3,10 @@
 // Cairn lender screen: pledge an encrypted amount, decrypt your own accept/reject.
 import { useEffect, useState } from "react";
 import {
+  ErrorBox,
   Field,
   Panel,
-  Result,
+  RoleNav,
   SectionLabel,
   TxLink,
   buttonClass,
@@ -13,6 +14,7 @@ import {
   inputClass,
   Spinner,
 } from "@/components/ui";
+import { PaperResult } from "@/components/PaperResult";
 import { RoleGate } from "@/components/RoleGate";
 import { useWallet } from "@/lib/wallet-context";
 import { cairn, cairnAbi, friendlyError, readView, sendTx } from "@/lib/cairn";
@@ -76,12 +78,12 @@ function LenderScreen() {
     setDecision(null);
     setReleasedTx(null);
     if (!assetId) {
-      setError("Enter the asset id (get it from the asset owner).");
+      setError("Enter the asset id. You get it from the asset owner.");
       setPhase("error");
       return;
     }
     if (!/^[0-9]+$/.test(amount)) {
-      setError("Enter a whole-number amount (e.g. 60).");
+      setError("Enter a whole-number amount, for example 60.");
       setPhase("error");
       return;
     }
@@ -172,21 +174,23 @@ function LenderScreen() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="pt-2">
-        <SectionLabel>Role: lender</SectionLabel>
-        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Pledge encrypted collateral</h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-400">
-          Your amount is encrypted in your browser. The contract homomorphically checks{" "}
-          <span className="font-mono text-slate-300">total + amount ≤ cap</span> and accepts only what fits. Only you
-          can decrypt the decision and your own amounts — other lenders never see them.
+        <SectionLabel>Wallet mode</SectionLabel>
+        <h1 className="mt-2 font-heading text-2xl font-semibold text-fg sm:text-3xl">Pledge encrypted collateral</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Your amount is encrypted in your browser. The contract checks{" "}
+          <span className="font-mono text-fg">total + amount &le; cap</span> on ciphertexts and accepts only what fits.
+          Only you can decrypt the decision and your own amounts. Other lenders never see them.
         </p>
       </header>
 
+      <RoleNav />
+
       <Panel title="Asset" numbered="1">
-        <Field label="Asset id" hint="Get it from the asset owner/attester.">
+        <Field label="Asset id" hint="Get it from the asset owner or attester.">
           <div className="flex flex-wrap gap-2">
             <input
               className={inputClass + " min-w-0 flex-1"}
-              placeholder="0x…"
+              placeholder="0x..."
               value={assetId}
               onChange={(e) => setAssetId(e.target.value.trim())}
             />
@@ -194,7 +198,7 @@ function LenderScreen() {
               type="button"
               onClick={() => void checkAsset()}
               disabled={busy}
-              className="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-medium text-slate-300 hover:bg-white/10 disabled:opacity-50"
+              className="min-h-[44px] shrink-0 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-fg hover:border-muted/50 disabled:opacity-50"
             >
               Check
             </button>
@@ -206,22 +210,26 @@ function LenderScreen() {
           </button>
         )}
         {registered === false && (
-          <Result tone="bad" title="Unknown asset">
-            This asset id is not registered on this deployment. Double-check it with the attester.
-          </Result>
+          <ErrorBox title="Unknown asset">
+            <p>
+              This asset id is not registered on this deployment. Check it with the attester, then try again.
+            </p>
+          </ErrorBox>
         )}
         {registered === true && (
-          <Result tone="info" title="Asset registered">
-            You can pledge. Each attempt includes a {ATTEMPT_FEE_BNB} tBNB fee and consumes one of your{" "}
-            {MAX_ATTEMPTS} attempts on this asset.
-          </Result>
+          <PaperResult verdict="plain" title="Asset registered">
+            <p>
+              You can pledge. Each attempt includes a {ATTEMPT_FEE_BNB} tBNB fee and consumes one of your{" "}
+              {MAX_ATTEMPTS} attempts on this asset.
+            </p>
+          </PaperResult>
         )}
       </Panel>
 
       <Panel title="Pledge" numbered="2">
         <Field
           label="Pledge amount (encrypted)"
-          hint="Whole units. The attester and other lenders never learn it; only you can decrypt the outcome."
+          hint="Whole units. The attester and other lenders never learn it. Only you can decrypt the outcome."
         >
           <input
             className={inputClass}
@@ -237,10 +245,10 @@ function LenderScreen() {
               <Spinner
                 label={
                   phase === "encrypting"
-                    ? "Encrypting amount…"
+                    ? "Encrypting amount..."
                     : phase === "sending"
-                      ? "Sending pledge…"
-                      : "Decrypting your decision…"
+                      ? "Sending pledge..."
+                      : "Decrypting your decision..."
                 }
               />
             ) : (
@@ -252,9 +260,9 @@ function LenderScreen() {
           </button>
         </div>
         {attemptsLeft !== null && (
-          <p className="text-sm text-slate-400">
-            Attempts left on this asset: <b className="text-slate-200">{String(attemptsLeft)}</b> of {MAX_ATTEMPTS}.
-            Attempts are not reset by releasing.
+          <p className="text-sm text-muted">
+            Attempts left on this asset: <b className="text-fg">{String(attemptsLeft)}</b> of {MAX_ATTEMPTS}. Releasing
+            a pledge does not reset attempts.
           </p>
         )}
       </Panel>
@@ -262,24 +270,21 @@ function LenderScreen() {
       <Panel
         title="Release"
         numbered="3"
-        subtitle="Freeing your pledge returns your cumulative pledge to zero and lets other lenders use the room again."
+        subtitle="Releasing returns your cumulative pledge to zero and frees the room for other lenders."
       >
         <button className={buttonSecondaryClass} disabled={busy || !account || !assetId} onClick={() => void release()}>
-          {phase === "sendingRelease" ? <Spinner label="Sending release…" /> : "Release my pledge on this asset"}
+          {phase === "sendingRelease" ? <Spinner label="Sending release..." /> : "Release my pledge on this asset"}
         </button>
         {releasedTx && (
-          <Result tone="info" title="Pledge released">
-            Your cumulative pledge was returned to zero and the room is free again.
-            <div className="mt-2">
-              <TxLink hash={releasedTx} />
-            </div>
-          </Result>
+          <PaperResult verdict="plain" title="Pledge released" tx={releasedTx}>
+            <p>Your cumulative pledge was returned to zero and the room is free again.</p>
+          </PaperResult>
         )}
       </Panel>
 
       {decision && (
-        <Result
-          tone={decision.kind === "accepted" ? "ok" : decision.kind === "zero" ? "info" : "bad"}
+        <PaperResult
+          verdict={decision.kind === "rejected" ? "rejected" : decision.kind === "accepted" ? "accepted" : "plain"}
           title={
             decision.kind === "accepted"
               ? "Pledge accepted"
@@ -287,40 +292,38 @@ function LenderScreen() {
                 ? "Zero-amount pledge recorded"
                 : "Pledge rejected"
           }
+          tx={decision.tx}
         >
           {decision.kind === "accepted" && (
-            <>
+            <p>
               The contract accepted your pledge. Accepted amount: <b>{String(decision.acceptedAmount)}</b>. No one else
               learned your amount or the decision.
-            </>
+            </p>
           )}
-          {decision.kind === "zero" && <>A zero-amount pledge is a no-op that still consumed one attempt.</>}
+          {decision.kind === "zero" && <p>A zero-amount pledge is a no-op that still consumed one attempt.</p>}
           {decision.kind === "rejected" && (
-            <>
+            <p>
               The pledge exceeds the remaining room under the encrypted cap, so nothing was accepted and nothing moved.
-              You learned nothing about other lenders — by design.
-            </>
+              You learned nothing about other lenders. That is the design.
+            </p>
           )}
-          <div className="mt-2">
-            <TxLink hash={decision.tx} />
-          </div>
-        </Result>
+        </PaperResult>
       )}
       {error && (
-        <Result tone="bad" title="Action failed">
-          {error}
-        </Result>
+        <ErrorBox title="Action failed">
+          <p>{error}</p>
+        </ErrorBox>
       )}
 
       <Panel title="Privacy on this screen" subtitle="What you can and cannot see">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-            <p className="text-xs uppercase tracking-wider text-slate-500">Your decision</p>
-            <p className="mt-1 text-xl text-white">Decryptable — yours only</p>
+          <div className="rounded-xl border border-line bg-bg p-4">
+            <p className="text-xs uppercase tracking-wider text-muted">Your decision</p>
+            <p className="mt-1 text-lg text-fg">Decryptable, yours only</p>
           </div>
-          <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-            <p className="text-xs uppercase tracking-wider text-slate-500">Other lenders&apos; amounts</p>
-            <p className="mt-1 text-xl text-white">Never visible</p>
+          <div className="rounded-xl border border-line bg-bg p-4">
+            <p className="text-xs uppercase tracking-wider text-muted">Other lenders&apos; amounts</p>
+            <p className="mt-1 text-lg text-fg">Never visible</p>
           </div>
         </div>
       </Panel>
@@ -332,7 +335,7 @@ export default function LenderPage() {
   const { account } = useWallet();
   // Any connected wallet on the right chain may pledge — no role check needed.
   return (
-    <RoleGate role="lender">
+    <RoleGate role="lender" does="The lender pledges an encrypted amount and alone learns accept or reject.">
       <LenderScreen key={account ?? "none"} />
     </RoleGate>
   );

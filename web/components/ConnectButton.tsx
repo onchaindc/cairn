@@ -1,14 +1,12 @@
 "use client";
 
-// Header wallet controls. Two connect affordances — WalletConnect (primary)
-// and the injected browser wallet — side by side, in normal flow. No dropdowns,
-// no overlays, no animation. After connecting: kind chip, address link,
-// optional network-switch prompt, and a disconnect button.
+// Header wallet controls. WalletConnect is the primary wallet infrastructure
+// (owner directive); an injected browser wallet stays as the secondary path.
+// Both controls sit side by side in normal flow: no dropdowns, no overlays,
+// no animation. Connected state: kind chip, address link, network-switch
+// prompt when needed, and a disconnect button.
 import { useWallet } from "@/lib/wallet-context";
 import { shortAddress } from "@/lib/config";
-
-const baseBtn =
-  "shrink-0 rounded-xl px-3 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60";
 
 export function ConnectButton() {
   const { account, walletKind, chainOk, connectingKind, connect, disconnect, switchChain } = useWallet();
@@ -19,18 +17,18 @@ export function ConnectButton() {
         <button
           onClick={() => void connect("injected")}
           disabled={connectingKind !== null}
-          className={`${baseBtn} border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10`}
+          className="min-h-[44px] shrink-0 rounded-xl border border-line bg-surface px-3 py-2 text-sm font-medium text-fg hover:border-muted/50 disabled:cursor-not-allowed disabled:opacity-60"
           title="Connect a browser wallet (MetaMask, Binance Wallet)"
         >
-          {connectingKind === "injected" ? "Connecting…" : "Browser wallet"}
+          {connectingKind === "injected" ? "Connecting..." : "Browser wallet"}
         </button>
         <button
           onClick={() => void connect("walletconnect")}
           disabled={connectingKind !== null}
-          className={`${baseBtn} bg-emerald-500 text-[#060a0f] hover:bg-emerald-400`}
+          className="min-h-[44px] shrink-0 rounded-xl bg-gold px-3 py-2 text-sm font-semibold text-ink hover:bg-gold/90 disabled:cursor-not-allowed disabled:opacity-60"
           title="Connect any mobile wallet by scanning the WalletConnect QR code"
         >
-          {connectingKind === "walletconnect" ? "Opening…" : "WalletConnect"}
+          {connectingKind === "walletconnect" ? "Opening..." : "Use my wallet"}
         </button>
       </div>
     );
@@ -41,29 +39,29 @@ export function ConnectButton() {
       {!chainOk && (
         <button
           onClick={() => void switchChain()}
-          className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-400/20"
+          className="min-h-[44px] rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-fg hover:border-muted/50"
           title="Switch your wallet to BNB Smart Chain testnet"
         >
-          Wrong network — switch
+          Wrong network. Switch
         </button>
       )}
       {walletKind === "walletconnect" && (
-        <span className="hidden rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-emerald-300 sm:inline">
+        <span className="hidden rounded-full border border-line px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-muted sm:inline">
           WC
         </span>
       )}
       <a
-        href={`https://testnet.bnbchain.org/address/${account}`}
+        href={`https://testnet.bscscan.com/address/${account}`}
         target="_blank"
         rel="noreferrer"
-        className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 font-mono text-xs text-slate-300 hover:bg-white/10"
-        title="View your address on the explorer"
+        className="min-h-[44px] rounded-xl border border-line bg-surface px-3 py-2 font-mono text-xs text-fg hover:border-muted/50 sm:min-h-0"
+        title="View your address on BscScan"
       >
         {shortAddress(account)}
       </a>
       <button
         onClick={() => void disconnect()}
-        className="rounded-xl border border-white/10 px-3 py-2 text-xs font-medium text-slate-400 hover:bg-white/5 hover:text-white"
+        className="min-h-[44px] rounded-xl px-3 py-2 text-xs font-medium text-muted hover:text-fg sm:min-h-0"
         title="Disconnect the wallet"
       >
         Disconnect

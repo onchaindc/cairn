@@ -2,7 +2,8 @@
 
 // Cairn auditor screen: decrypt the running total (and the cap) for an asset.
 import { useCallback, useState } from "react";
-import { Field, Panel, Result, SectionLabel, Stat, buttonClass, inputClass, Spinner } from "@/components/ui";
+import { ErrorBox, Field, Panel, RoleNav, SectionLabel, Stat, buttonClass, inputClass, Spinner } from "@/components/ui";
+import { PaperResult } from "@/components/PaperResult";
 import { RoleGate } from "@/components/RoleGate";
 import { useWallet } from "@/lib/wallet-context";
 import { cairn, cairnAbi, friendlyError, readView } from "@/lib/cairn";
@@ -30,7 +31,7 @@ function AuditorScreen() {
     setError("");
     setTotals(null);
     if (!assetId) {
-      setError("Enter the asset id (get it from the asset owner).");
+      setError("Enter the asset id. You get it from the asset owner.");
       setPhase("error");
       return;
     }
@@ -74,63 +75,66 @@ function AuditorScreen() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="pt-2">
-        <SectionLabel>Role: auditor</SectionLabel>
-        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Decrypt the running total</h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-400">
-          The auditor (set at deployment) can decrypt the total pledged against an asset and its cap. You still never
-          see individual lenders&apos; amounts or identities — the contract only ever reveals the aggregate to you.
+        <SectionLabel>Wallet mode</SectionLabel>
+        <h1 className="mt-2 font-heading text-2xl font-semibold text-fg sm:text-3xl">Decrypt the running total</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          The auditor, set at deployment, can decrypt the total pledged against an asset and its cap. Individual
+          lenders&apos; amounts and identities stay hidden from the auditor too. The contract only ever reveals the
+          aggregate.
         </p>
-        <p className="mt-2 text-xs text-slate-500">
-          This screen is gated: only the auditor wallet {shortAddress(DEPLOY_RECORDS.auditor)} can decrypt here.
+        <p className="mt-2 text-xs text-muted">
+          This screen is gated. Only the auditor wallet {shortAddress(DEPLOY_RECORDS.auditor)} can decrypt here.
         </p>
       </header>
+
+      <RoleNav />
 
       <Panel title="Asset totals">
         <Field label="Asset id">
           <div className="flex flex-wrap gap-2">
             <input
               className={inputClass + " min-w-0 flex-1"}
-              placeholder="0x…"
+              placeholder="0x..."
               value={assetId}
               onChange={(e) => setAssetId(e.target.value.trim())}
             />
             <button
               type="button"
               onClick={useLastAsset}
-              className="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-medium text-slate-300 hover:bg-white/10"
+              className="min-h-[44px] shrink-0 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-fg hover:border-muted/50"
             >
               Use last
             </button>
           </div>
         </Field>
         <button className={buttonClass} disabled={phase === "decrypting" || !account} onClick={() => void decrypt()}>
-          {phase === "decrypting" ? <Spinner label="Decrypting via Zama relayer…" /> : "Decrypt total"}
+          {phase === "decrypting" ? <Spinner label="Decrypting via the Zama relayer..." /> : "Decrypt total"}
         </button>
       </Panel>
 
       {registered === false && (
-        <Result tone="bad" title="Unknown asset">
-          This asset id is not registered on this deployment. Double-check it with the attester.
-        </Result>
+        <ErrorBox title="Unknown asset">
+          <p>This asset id is not registered on this deployment. Check it with the attester, then try again.</p>
+        </ErrorBox>
       )}
       {phase === "done" && registered === true && totals && (
-        <Result tone="info" title="Decrypted (auditor only)">
+        <PaperResult verdict="plain" title="Decrypted for the auditor only">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Stat label="Total pledged" value={totals.total !== null ? String(totals.total) : "—"} />
-            <Stat label="Value cap" value={totals.cap !== null ? String(totals.cap) : "—"} />
+            <Stat label="Total pledged" value={totals.total !== null ? String(totals.total) : "unknown"} />
+            <Stat label="Value cap" value={totals.cap !== null ? String(totals.cap) : "unknown"} />
           </div>
           {totals.total !== null && totals.cap !== null && totals.total > totals.cap && (
-            <p className="mt-3">The total exceeds the cap — this should be impossible; please investigate.</p>
+            <p className="mt-3">The total exceeds the cap. This should be impossible; investigate before trusting totals.</p>
           )}
-          <p className="mt-3 text-xs text-slate-400">
-            You see the aggregate only. Individual lenders&apos; pledges and decisions stay encrypted for you too.
+          <p className="mt-3 text-xs text-muted">
+            You see the aggregate only. Individual pledges and decisions stay encrypted for you as well.
           </p>
-        </Result>
+        </PaperResult>
       )}
       {phase === "error" && error && (
-        <Result tone="bad" title="Decryption failed">
-          {error}
-        </Result>
+        <ErrorBox title="Decryption failed">
+          <p>{error}</p>
+        </ErrorBox>
       )}
     </div>
   );
@@ -146,7 +150,7 @@ export default function AuditorPage() {
   }, []);
 
   return (
-    <RoleGate role="auditor" allowedWhen={allowedWhen}>
+    <RoleGate role="auditor" does="The auditor decrypts the running total for an asset, without seeing individual pledges.">
       <AuditorScreen key={account ?? "none"} />
     </RoleGate>
   );

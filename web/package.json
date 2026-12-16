@@ -1,13 +1,15 @@
 {
   "name": "cairn-web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "BSD-3-Clause-Clear",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint",
+    "replay:build": "node scripts/build-replay.mjs"
   },
   "dependencies": {
     "@walletconnect/ethereum-provider": "2.26.2",
@@ -22,6 +24,8 @@
     "@types/node": "^22.20.5",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "eslint": "^9.37.0",
+    "eslint-config-next": "^15.5.4",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.9.0"
   }

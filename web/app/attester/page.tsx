@@ -2,7 +2,8 @@
 
 // Cairn attester screen: register an asset with an encrypted value cap.
 import { useCallback, useState } from "react";
-import { CopyButton, Field, Panel, Result, TxLink, buttonClass, inputClass, SectionLabel, Spinner } from "@/components/ui";
+import { CopyButton, ErrorBox, Field, Panel, RoleNav, SectionLabel, TxLink, buttonClass, inputClass, Spinner } from "@/components/ui";
+import { PaperResult } from "@/components/PaperResult";
 import { RoleGate } from "@/components/RoleGate";
 import { useWallet } from "@/lib/wallet-context";
 import { friendlyError, randomAssetId, sendTx } from "@/lib/cairn";
@@ -32,12 +33,12 @@ function AttesterScreen() {
       return;
     }
     if (!/^0x[0-9a-fA-F]{64}$/.test(assetId)) {
-      setError("The asset id must be a 32-byte hex string starting with 0x (use Generate).");
+      setError("The asset id must be a 32-byte hex string starting with 0x. Use Generate to make one.");
       setPhase("error");
       return;
     }
     if (!/^[0-9]+$/.test(cap) || BigInt(cap || "0") <= 0n) {
-      setError("Enter a positive whole-number cap (e.g. 100).");
+      setError("Enter a positive whole-number cap, for example 100.");
       setPhase("error");
       return;
     }
@@ -65,30 +66,32 @@ function AttesterScreen() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="pt-2">
-        <SectionLabel>Role: attester</SectionLabel>
-        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Register an asset</h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-400">
-          The cap value is encrypted in your browser with Zama FHE and bound to this contract and your address. It
-          stays encrypted on-chain: lenders and the auditor cannot read it. You and the auditor can decrypt it later.
+        <SectionLabel>Wallet mode</SectionLabel>
+        <h1 className="mt-2 font-heading text-2xl font-semibold text-fg sm:text-3xl">Register an asset</h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          The cap value is encrypted in your browser with Zama FHE and bound to this contract and your address. It stays
+          unreadable on-chain. You and the auditor can decrypt it later.
         </p>
-        <p className="mt-2 text-xs text-slate-500">
-          This screen is gated: only the attester wallet {shortAddress(DEPLOY_RECORDS.attester)} can register.
+        <p className="mt-2 text-xs text-muted">
+          This screen is gated. Only the attester wallet {shortAddress(DEPLOY_RECORDS.attester)} can register assets.
         </p>
       </header>
 
+      <RoleNav />
+
       <Panel title="New asset registration">
-        <Field label="Asset id" hint="Any 32-byte id you control, e.g. a hash of the collateral documents.">
+        <Field label="Asset id" hint="Any 32-byte id you control, for example a hash of the collateral documents.">
           <div className="flex gap-2">
             <input
               className={inputClass + " min-w-0 flex-1"}
-              placeholder="0x…"
+              placeholder="0x..."
               value={assetId}
               onChange={(e) => setAssetId(e.target.value.trim())}
             />
             <button
               type="button"
               onClick={() => setAssetId(randomAssetId())}
-              className="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-medium text-slate-300 hover:bg-white/10"
+              className="min-h-[44px] shrink-0 rounded-xl border border-line bg-surface px-3 text-sm font-medium text-fg hover:border-muted/50"
             >
               Generate
             </button>
@@ -106,44 +109,41 @@ function AttesterScreen() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <button className={buttonClass} disabled={busy || !account} onClick={() => void register()}>
             {busy ? (
-              <Spinner label={phase === "encrypting" ? "Encrypting cap…" : "Sending registration…"} />
+              <Spinner label={phase === "encrypting" ? "Encrypting cap..." : "Sending registration..."} />
             ) : (
               "Register asset"
             )}
           </button>
-          <span className="text-xs text-slate-500">No approvals needed. Registering costs gas only.</span>
+          <span className="text-xs text-muted">Registering costs gas only. No approvals needed.</span>
         </div>
       </Panel>
 
       {phase === "done" && tx && assetId && (
-        <Result tone="ok" title="Asset registered">
+        <PaperResult verdict="plain" title="Asset registered" tx={tx}>
           <p>The encrypted cap is stored on-chain. Lenders can now pledge against it.</p>
-          <div className="mt-3 rounded-xl border border-white/10 bg-black/30 p-3">
-            <p className="text-xs uppercase tracking-wider text-slate-500">Asset id — share this with lenders</p>
+          <div className="mt-3 rounded-xl border border-ink/20 bg-bg p-3">
+            <p className="text-xs uppercase tracking-wider text-muted">Asset id. Share it with lenders</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <code className="break-hex font-mono text-sm text-emerald-300">{assetId}</code>
+              <code className="break-hex font-mono text-sm text-fg">{assetId}</code>
               <CopyButton value={assetId} />
             </div>
           </div>
-          <p className="mt-2 text-xs text-slate-400">
-            Saved in this browser: the Lender and Auditor screens offer a one-click &quot;Use last registered asset&quot;.
+          <p className="mt-2 text-xs text-muted">
+            Saved in this browser: the Lender and Auditor screens offer a one-click use of the last registered asset.
           </p>
-          <div className="mt-2">
-            <TxLink hash={tx} />
-          </div>
-        </Result>
+        </PaperResult>
       )}
       {phase === "error" && error && (
-        <Result tone="bad" title="Registration failed">
-          {error}
-        </Result>
+        <ErrorBox title="Registration failed">
+          <p>{error}</p>
+        </ErrorBox>
       )}
 
       <Panel title="Anti-probing policy" subtitle="Why pledging is rate-limited and metered">
-        <p className="text-sm leading-relaxed text-slate-400">
+        <p className="text-sm leading-relaxed text-muted">
           Each pledge attempt costs a small fee (0.001 BNB) and every lender gets at most{" "}
-          <b className="text-slate-200">5 attempts</b> per asset. Without this, a lender could binary-search the
-          remaining room by trying amounts. See the repo&apos;s threat model for the full analysis.
+          <b className="text-fg">5 attempts</b> per asset. Without this, a lender could search for the remaining room by
+          trying amounts. The threat model in the repository has the full analysis.
         </p>
       </Panel>
     </div>
@@ -163,7 +163,7 @@ export default function AttesterPage() {
   );
 
   return (
-    <RoleGate role="attester" allowedWhen={allowedWhen}>
+    <RoleGate role="attester" does="The attester registers an asset and its encrypted value cap." allowedWhen={allowedWhen}>
       <AttesterScreen key={account ?? "none"} />
     </RoleGate>
   );

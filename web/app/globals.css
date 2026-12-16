@@ -1,5 +1,28 @@
 @import "tailwindcss";
 
+/* Gold ledger design tokens (owner spec, 2026-12-17). No green anywhere. */
+@theme {
+  --color-bg: #0b0b0a;
+  --color-surface: #141413;
+  --color-line: #26241f;
+  --color-stone1: #3a3731;
+  --color-stone2: #4a463f;
+  --color-stone3: #55504a;
+  --color-fg: #f2efe6;
+  --color-muted: #9a958a;
+  --color-gold: #ffd208;
+  --color-reject: #e5634d;
+  --color-paper: #f4efe2;
+  --color-ink: #1b1a17;
+  --color-stamp: #b3402c;
+
+  --radius-card: 12px;
+
+  --font-heading: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-plex-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
+}
+
 :root {
   color-scheme: dark;
 }
@@ -8,7 +31,12 @@
 html,
 body {
   overflow-x: clip;
-  background-color: #070b11;
+  background-color: var(--color-bg);
+}
+
+body {
+  color: var(--color-fg);
+  font-family: var(--font-sans);
 }
 
 /* Any long hex string (asset ids, handles, tx hashes) wraps instead of
@@ -20,6 +48,26 @@ body {
 
 /* Focus rings stay inside their containers. */
 :focus-visible {
-  outline: 2px solid rgba(52, 211, 153, 0.7);
+  outline: 2px solid var(--color-gold);
   outline-offset: 1px;
+}
+
+/* Rejected pledge stone: slides off the side once (400ms) for users who allow
+   motion. With prefers-reduced-motion the stone stays still and is removed
+   shortly after, with no movement at all. */
+.reject-stone {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reject-stone {
+    animation: reject-slide 400ms ease-in forwards;
+  }
+}
+
+@keyframes reject-slide {
+  to {
+    opacity: 0;
+    transform: translateX(56px);
+  }
 }

@@ -36,6 +36,8 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
       browser wallet. Screens: Attester (register asset), Lender (encrypt amount in browser, pledge,
       decrypt accept or reject), Auditor (decrypt total). Live preview hosted; Vercel steps below.
       [x] 2026-12-17: WalletConnect wired as the wallet infra (see "WalletConnect integration" log).
+      [x] 2026-12-17 (2): Gold ledger rebuild per owner spec — home = live demo with server-held
+      demo wallets + replay fallback; see "Gold ledger UI rebuild" log for env vars and follow-ups.
 - [x] Task 5: Loan leg - DONE 2026-12-16 (6/6 loan-leg tests green, 18/18 total). Transfer
       amount = select(ok, amount, 0) exactly; rejected pledge moves nothing; release refunds.
 - [x] Task 4.5 (2026-12-17): contract audit + UI hardening pass — 3 findings fixed (one HIGH),
@@ -100,6 +102,13 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D13 | Demo wallet set 2 generated (deployer/attester 0x604d2539B9Bf5bb2Bf0A87D601587C5f28Db42Cb, auditor 0x4C82A46c4e00271Ef7Be8D3A6b704B5FafD2C5e4, lenderA 0x051696e5815A15a26a50FfF781f6E6f738c6E283, lenderB 0x961BB96698f3a2C8f4Fb52ebeBfAfAaA6eec2A4F); keys live only in gitignored contracts/.env | Set 1's keys were lost with the recycled sandbox (gitignored files are not restored across recycles); ~0.04 tBNB on the old four addresses is stranded testnet money. Old FHECounter + old Cairn stay deployed but the old registry is retired (attester key lost). |
 | D14 | WalletConnect (@walletconnect/ethereum-provider 2.26.2) is the app's primary wallet infra; injected browser wallet stays as fallback; NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID enables WC, and without it the app shows a clear setup banner instead of crashing | Owner directive "use walletconnect as our wallet infra". The WC relay requires a per-app project ID (free account at cloud.walletconnect.com) which only the owner can create; everything else is wired. |
 | D15 | Fund ONLY the new deployer/attester (≈0.03 tBNB); the operator scripts transfer tBNB from the deployer to lenderA/lenderB before the demo (auditor decryption is an off-chain KMS call and needs no gas) | Minimizes owner faucet trips and avoids repeating the "forgot one wallet" funding round. |
+| D16 | Home = live demo first (no wallet needed). Demo wallet keys live ONLY in server env vars (DEMO_ATTESTER_KEY, DEMO_LENDER_A_KEY, DEMO_LENDER_B_KEY, DEMO_AUDITOR_KEY) and drive /api/demo/* route handlers; the browser only ever sees the acting lender's accept/reject, the auditor total, and tx hashes. Each session gets a random asset id; per-IP rate limits: session 6/10min, pledge 12/10min, total 30/10min; sessions TTL 2h, max 64 | Owner spec "server routes hold demo wallet keys... keys are never sent to the browser"; rate limiting stops burning the demo wallets' tBNB. Server-side encrypt/decrypt uses the exact Node SDK pattern proven in Task 1/Task 3 scripts (@zama-fhe/sdk/node + node() relayer). |
+| D17 | Top bar has TWO buttons: gold "Use my wallet" (WalletConnect, primary) + muted "Browser wallet" (injected fallback) | Owner directive "use walletconnect as our wallet infra" stays primary; a single button would trap desktop MetaMask users inside the WC QR modal. One-button deviation recorded here on purpose. |
+| D18 | Replay mode ships with recorded=false until Task 3's scripted run lands; `cd web && npm run replay:build` converts contracts/demo-results.json into web/lib/replay-data.json | No demo tx hashes exist yet (keys lost, D19) and inventing hashes is forbidden; the button explains that honestly instead of showing dead or fake data. |
+| D19 | Set-2 demo wallet keys are LOST AGAIN (gitignored contracts/.env did not survive the sandbox recycle; only .env.example remains in the repo). The owner's "all funded" applies to the set-2 addresses in D13, so those tBNB are stranded unless the keys are recovered. The live demo and a fresh recorded run need wallet set 3 whose attester address matches a (re)deployed registry | Same failure mode as D13. Recovery checklist lives in the "Gold ledger UI rebuild" log below. |
+| D20 | Design tokens fixed to the owner's gold ledger spec: bg #0B0B0A, surface #141413, line #26241F, stones #3A3731/#4A463F/#55504A, text #F2EFE6, muted #9A958A, gold #FFD208 as the only accent (primary buttons, active tab, cap line), reject red #E5634D for rejections only, paper #F4EFE2 / ink #1B1A17 / stamp #B3402C for result cards only. Fonts via next/font/google: Fraunces (headings), IBM Plex Sans (body), IBM Plex Mono (addresses/ciphertext). 12px radius, 1px lines, no gradients, no glow, no heavy shadows, favicon = gold stones SVG | Owner spec, strict. Green has been removed everywhere (the old emerald palette is gone). |
+| D21 | Explorer links switched to testnet.bscscan.com for every tx (home demo, replay, role screens, header address chip) | Owner spec: "Show a BscScan link for every transaction"; replaces testnet.bnbchain.org. |
+| D22 | Web lint = `next lint` with eslint-config-next 15.5.31 + eslint 9.39.5 (a deprecation warning prints, functional on Next 15) | Owner asked for "build and lint"; flat-config ESLint CLI migration deferred to a quiet day. |
 
 ## Task log
 
@@ -374,3 +383,96 @@ auditor: cap and total; no cross-lender grants).
   id 2133288265160228864, health check 200; served HTML verified to contain the WalletConnect +
   Browser wallet buttons and the set-2 deployer address). The old Cairn address remains baked as
   the registry default until the set-2 deployment lands (see Task 3 round 2).
+
+### Gold ledger UI rebuild (owner spec) — 2026-12-17
+
+Status: DONE — `next build` + `next lint` + `tsc --noEmit` all green. Playwright verification:
+0 console errors, 0 page errors, 0px horizontal overflow on /, /lender, /attester, /auditor at
+BOTH 390px and 1280px. The full demo UX (register -> A accepted -> B rejected -> auditor total ->
+friendly no-keys error) was driven in a real browser with test-time mocked /api/demo/* responses
+(no mocks shipped) and screenshotted: gold ACCEPTED stamp, red REJECTED stamp with the dashed red
+stone sliding off the 400ms slide, frosted stones with dots + lock, auditor total card, and the
+friendly error card offering replay. /contracts untouched.
+
+- Design system (D20): tokens in web/app/globals.css via Tailwind v4 @theme; Fraunces /
+  IBM Plex Sans / IBM Plex Mono via next/font/google; app/icon.svg favicon (gold stones);
+  components/Logo.tsx inline SVG logo replaces the green "C" box; 12px radius cards, 1px lines,
+  no gradients/glow/heavy shadows; NO green anywhere; paper styling only on result cards
+  (components/PaperResult.tsx); gold only on primary buttons / active tab / cap line.
+- Home = live demo (D16): hero "One asset. One claim." + the owner's one-line explainer;
+  DemoPanel (components/demo/DemoPanel.tsx) with CairnStack SVG centerpiece (base pile = asset,
+  one fixed-size frosted stone per accepted pledge, size never encodes amount, dashed gold cap
+  line labeled "cap, encrypted", "total pledged: hidden" label, rejected stone slides off with
+  prefers-reduced-motion honored); segmented tabs Lender A / Lender B / Auditor (stacked on
+  mobile, three columns on desktop); paper result cards with ACCEPTED/REJECTED stamps and one
+  plain sentence; "Start new demo" resets to a fresh asset with encrypted cap 100; panel labeled
+  "Demo wallets, testnet only"; BscScan link on every tx (register, each pledge); nothing about
+  other lenders' amounts is ever displayed or sent.
+- Server demo engine (web/lib/demo/server.ts + app/api/demo/{session,pledge,total}/route.ts):
+  keys from server env only, viem wallet clients from private keys, ZamaSDK per wallet
+  (@zama-fhe/sdk/node, node() relayer — the Task 1/Task 3 pattern), session store in memory
+  (TTL 2h, max 64, busy lock against double-send), sliding-window per-IP rate limits
+  (session 6/10min, pledge 12/10min, total 30/10min), amount sanity bounds, friendly error codes
+  only (no_keys / out_of_funds / rate_limited / no_session / bad_request / chain_error) — raw RPC
+  errors never reach the browser. Verified live: without keys the routes return 503 + friendly
+  message; the UI shows the message and offers replay.
+- Replay mode (D18): "Watch recorded run" plays the real Task 3 scripted run with actual tx
+  hashes + BscScan links once one exists. Data pipeline: contracts/scripts/demo-scenario.ts
+  writes contracts/demo-results.json -> `cd web && npm run replay:build`
+  (web/scripts/build-replay.mjs) -> web/lib/replay-data.json. Until then the button says honestly
+  that the recording lands with the first scripted run. Out-of-funds / failed live calls fall
+  back to the same replay offer.
+- Wallet mode (D17): "Use my wallet" (gold, WalletConnect primary) + "Browser wallet" secondary
+  in the top bar; auto add/switch to BSC testnet 97; WC sessions restore silently; role screens
+  (Attester/Lender/Auditor) restyled, share a RoleNav segmented tab row, and every gate state
+  (not connected, wrong network, wrong role, unconfigured contract) now offers a one-sentence
+  explainer + "Try the live demo" — no dead ends.
+- Copy rules: sentence case everywhere, buttons start with verbs, no em dashes in user-facing
+  strings (layout metadata + WC metadata description included), no "zero disclosure" /
+  "seamless" / "unlock" taglines, errors say what happened and what to do next. "Who can see
+  what" table and a short "Limits" note on the home page; footer = GitHub repo, registry contract
+  BscScan link, threat model link, "Built on Zama Protocol and BNB Smart Chain".
+- Mobile: designed at 390px first; 0px overflow at 390px and 1280px; inputs are 16px+ font;
+  buttons/chips 44px+ tap targets (small header chips shrink on desktop only).
+- Versions: next 15.5.31, eslint 9.39.5 + eslint-config-next 15.5.31, @zama-fhe/sdk 3.9.2,
+  @walletconnect/ethereum-provider 2.26.2, viem 2.58.13 (package-lock updated; npm install run).
+
+#### Env vars to set on the host (Vercel, owner)
+
+Public (project settings -> Environment Variables, all environments):
+
+- NEXT_PUBLIC_CAIRN_ADDRESS=0x47b8cf43927dd5f6f85f1a0d1d929c9570953fda   (optional; baked default)
+- NEXT_PUBLIC_BSC_RPC=https://bsc-testnet-rpc.publicnode.com
+- NEXT_PUBLIC_CHAIN_ID=97
+- NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=<your project ID from cloud.walletconnect.com>
+
+Server-only demo wallet keys (mark as Sensitive; used ONLY by /api/demo/* route handlers):
+
+- DEMO_ATTESTER_KEY=<0x-prefixed private key of the registry's attester>   (must match on-chain attester)
+- DEMO_LENDER_A_KEY=<0x-prefixed private key, funded with >=0.005 tBNB>     (pays 0.001 tBNB fee per pledge)
+- DEMO_LENDER_B_KEY=<0x-prefixed private key, funded with >=0.005 tBNB>
+- DEMO_AUDITOR_KEY=<0x-prefixed private key of the registry's auditor>     (no gas needed, just must match)
+
+Optional overrides: DEMO_CAIRN_ADDRESS (use when a new registry is deployed), DEMO_BSC_RPC.
+
+Deploy: `cd web && npx vercel` (link once) then set the vars above, then `npx vercel --prod`.
+The API routes declare runtime nodejs; output:"standalone" is ignored by Vercel. Without the
+DEMO_* keys the app still builds and works: the home demo shows the friendly "not configured"
+card and everything else (replay offer, wallet mode) is unaffected.
+
+#### Recovery checklist for the live demo (needs a /contracts turn — owner must green-light)
+
+1. Generate wallet set 3 (contracts/scripts/gen-wallet.ts); store keys in contracts/.env AND
+   copy them into the host env vars above immediately (do not let a sandbox recycle strand them).
+2. Redeploy the Cairn registry with the new deployer as attester (attester = deployer by ctor),
+   record the address, bake it into lib/config.ts default + DEMO_CAIRN_ADDRESS env.
+3. Fund the new deployer (~0.03 tBNB per D15); operator scripts distribute to lenders.
+4. Run `npm run demo:bsc` (Task 3): real tx hashes land in contracts/demo-results.json; record
+   them in this file (Task 3 log) and run `cd web && npm run replay:build` + commit.
+5. Redeploy the web app. Live demo then works end to end for judges; replay is judge insurance.
+
+NOTE (D19): the owner funded the set-2 addresses on 2026-12-17, but set-2 private keys were lost
+with the sandbox recycle (contracts/.env absent; only .env.example is in git). Funds on the four
+set-2 addresses are stranded testnet money unless the owner kept a copy of the keys outside the
+sandbox. Set-3 keys must be persisted by the owner (password manager / Vercel env) the moment
+they are generated.

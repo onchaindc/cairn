@@ -97,7 +97,7 @@ async function getWcProvider(): Promise<WcProvider> {
       metadata: {
         name: "Cairn",
         description:
-          "Confidential collateral registry on Zama Protocol — lenders pledge encrypted amounts against encrypted caps.",
+          "Confidential collateral registry on Zama Protocol: lenders pledge encrypted amounts against encrypted caps.",
         url: typeof window !== "undefined" ? window.location.origin : "https://cairn.app",
         icons: [],
       },

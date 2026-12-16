@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import type { Address } from "viem";
 import { useWallet } from "@/lib/wallet-context";
 import { isCairnConfigured } from "@/lib/config";
@@ -13,10 +14,12 @@ import { NotConnected, buttonSecondaryClass } from "@/components/ui";
  */
 export function RoleGate({
   role,
+  does,
   allowedWhen,
   children,
 }: {
   role: string;
+  does: string;
   allowedWhen?: (me: Address) => Promise<boolean>;
   children: React.ReactNode;
 }) {
@@ -41,18 +44,24 @@ export function RoleGate({
 
   if (!isCairnConfigured()) {
     return (
-      <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5 text-sm text-amber-200">
-        The Cairn contract address is not configured for this deployment. Set
-        <code className="mx-1 rounded bg-black/30 px-1.5 py-0.5 font-mono text-xs">NEXT_PUBLIC_CAIRN_ADDRESS</code>
-        and rebuild.
+      <div className="rounded-xl border border-line bg-surface p-5 text-sm text-fg">
+        <p>The Cairn contract address is not configured for this deployment.</p>
+        <p className="mt-1 text-muted">
+          Set NEXT_PUBLIC_CAIRN_ADDRESS and rebuild. Meanwhile, the live demo on the home page works without a wallet.
+        </p>
+        <div className="mt-3">
+          <Link href="/" className={buttonSecondaryClass}>
+            Try the live demo
+          </Link>
+        </div>
       </div>
     );
   }
-  if (!account) return <NotConnected role={role} />;
+  if (!account) return <NotConnected role={role} does={does} />;
   if (!chainOk) {
     return (
-      <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5 text-sm text-amber-200">
-        <p>Your wallet is on the wrong network. Switch to BNB Smart Chain testnet (chain 97).</p>
+      <div className="rounded-xl border border-line bg-surface p-5 text-sm text-fg">
+        <p>Your wallet is on the wrong network. Cairn runs on BNB Smart Chain testnet, chain 97.</p>
         <button onClick={() => void switchChain()} className={buttonSecondaryClass + " mt-3"}>
           Switch network
         </button>
@@ -61,16 +70,21 @@ export function RoleGate({
   }
   if (allowed === false) {
     return (
-      <div className="rounded-2xl border border-rose-400/30 bg-rose-400/10 p-5 text-sm text-rose-200">
-        The connected account is not the {role} of this Cairn deployment. Switch to the {role} wallet to use this
-        screen.
+      <div className="rounded-xl border border-line bg-surface p-5 text-sm text-fg">
+        <p>The connected account is not the {role} of this Cairn deployment.</p>
+        <p className="mt-1 text-muted">Switch to the {role} wallet to use this screen.</p>
+        <div className="mt-3">
+          <Link href="/" className={buttonSecondaryClass}>
+            Try the live demo
+          </Link>
+        </div>
       </div>
     );
   }
   if (allowed === null && allowedWhen) {
     return (
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-slate-400">
-        Checking role permissions…
+      <div className="rounded-xl border border-line bg-surface p-5 text-sm text-muted">
+        Checking role permissions...
       </div>
     );
   }

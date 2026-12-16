@@ -4,7 +4,7 @@
 export const CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID ?? 97);
 export const CHAIN_NAME = "BNB Smart Chain Testnet";
 export const RPC_URL = process.env.NEXT_PUBLIC_BSC_RPC ?? "https://bsc-testnet-rpc.publicnode.com";
-export const EXPLORER = "https://testnet.bnbchain.org";
+export const EXPLORER = "https://testnet.bscscan.com";
 
 // WalletConnect relay project ID (free account at cloud.walletconnect.com).
 // Public client-side value — the project ID only authorizes relay usage, it is
