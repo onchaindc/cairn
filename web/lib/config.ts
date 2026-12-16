@@ -6,6 +6,15 @@ export const CHAIN_NAME = "BNB Smart Chain Testnet";
 export const RPC_URL = process.env.NEXT_PUBLIC_BSC_RPC ?? "https://bsc-testnet-rpc.publicnode.com";
 export const EXPLORER = "https://testnet.bnbchain.org";
 
+// WalletConnect relay project ID (free account at cloud.walletconnect.com).
+// Public client-side value — the project ID only authorizes relay usage, it is
+// not a secret, but it must be the app owner's own ID (per-App quotas).
+export const WC_PROJECT_ID = (process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? "").trim();
+
+export function isWcConfigured(): boolean {
+  return WC_PROJECT_ID.length >= 16 && /^[0-9a-f]+$/i.test(WC_PROJECT_ID);
+}
+
 // Deployed Cairn registry on BSC testnet (chain 97). Baked in as the default so
 // the app is never left unconfigured; NEXT_PUBLIC_CAIRN_ADDRESS overrides it.
 const DEFAULT_CAIRN_ADDRESS = "0x47b8cf43927dd5f6f85f1a0d1d929c9570953fda";
@@ -21,14 +30,16 @@ export const MAX_ATTEMPTS = 5; // mirrors the contract constant
 
 // Public demo deployment records (private keys are NOT here — they live in the
 // gitignored contracts/.env on the operator machine and are never shipped).
+// Set 2 (2026-12-17): the first wallet set was lost with the recycled sandbox;
+// these are the live demo wallets.
 export const DEPLOY_RECORDS = {
   cairn: CAIRN_ADDRESS,
   fheCounter: "0x72d7732863257598ba858adc0cf85ef1efab48a2",
-  deployer: "0xE307A3A6580Fb81C1476db8ED878B3C31AbBaE9B",
-  attester: "0xE307A3A6580Fb81C1476db8ED878B3C31AbBaE9B",
-  auditor: "0xe3F4711BDbc65728d9fF67b5a0F237E1AdCd0C48",
-  lenderA: "0x7D1fC11E8A3709D259e233e40BdB2D1F5A67446d",
-  lenderB: "0x87d45Ba1a25156798ee3d7C2b148e36d92C81857",
+  deployer: "0x604d2539B9Bf5bb2Bf0A87D601587C5f28Db42Cb",
+  attester: "0x604d2539B9Bf5bb2Bf0A87D601587C5f28Db42Cb",
+  auditor: "0x4C82A46c4e00271Ef7Be8D3A6b704B5FafD2C5e4",
+  lenderA: "0x051696e5815A15a26a50FfF781f6E6f738c6E283",
+  lenderB: "0x961BB96698f3a2C8f4Fb52ebeBfAfAaA6eec2A4F",
 } as const;
 
 export function shortAddress(address: string): string {

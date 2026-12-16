@@ -5,6 +5,7 @@ import type { Address, WalletClient } from "viem";
 import { createPublicClient, createWalletClient, custom, http } from "viem";
 import { bscTestnet as bscTestnetViem } from "viem/chains";
 import { RPC_URL } from "./config";
+import { getActiveProvider, type Eip1193Provider } from "./wallet";
 
 type ZamaSDK = import("@zama-fhe/sdk").ZamaSDK;
 
@@ -21,7 +22,7 @@ export function getPublicClient() {
 }
 
 function walletClientFor(account: Address): WalletClient {
-  const provider = (window as unknown as { ethereum?: object }).ethereum;
+  const provider = getActiveProvider() as Eip1193Provider | null;
   if (!provider) throw new Error("No wallet provider available.");
   return createWalletClient({
     chain: bscTestnetViem,

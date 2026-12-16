@@ -88,6 +88,8 @@ contract Cairn is ZamaMultiChainConfig {
     error InsufficientFee();
     error NothingToWithdraw();
     error FeeTransferFailed();
+    error NothingToRelease();
+    error LoanTokenNotSet();
 
     modifier onlyAttester() {
         if (msg.sender != attester) revert NotAttester();
@@ -152,6 +154,7 @@ contract Cairn is ZamaMultiChainConfig {
     function pledgeWithLoan(bytes32 assetId, externalEuint64 encryptedAmount, bytes calldata inputProof) external payable {
         if (!_assets[assetId].registered) revert AssetNotRegistered();
         if (msg.value < ATTEMPT_FEE) revert InsufficientFee();
+        if (loanToken == address(0)) revert LoanTokenNotSet();
         euint64 accepted = _doPledge(assetId, encryptedAmount, inputProof, msg.value);
         // checks-effects-interactions: all state is final before this external call.
         // The token contract performs FHE ops on the handle we pass in, so it needs ACL on it.
@@ -224,6 +227,10 @@ contract Cairn is ZamaMultiChainConfig {
     /// leg is wired, the escrowed confidential tokens are transferred back.
     function releasePledge(bytes32 assetId) external {
         if (!_assets[assetId].registered) revert AssetNotRegistered();
+        // attempts == 0 <=> this lender has never pledged on this asset, so there
+        // is nothing to release. Without the guard the call would be a gas-wasting
+        // no-op that still emits PledgeReleased.
+        if (_ledges[assetId][msg.sender].attempts == 0) revert NothingToRelease();
 
         Asset storage asset = _assets[assetId];
         Ledge storage ledge = _ledges[assetId][msg.sender];

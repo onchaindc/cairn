@@ -153,4 +153,28 @@ void describe('Cairn loan leg (confidential USDC escrow)', async function () {
     );
     await assert.rejects(cairn.write.setLoanToken([cairn.address]), /already set/i);
   });
+
+  it('reverts pledgeWithLoan when no loan token has been wired', async function () {
+    const bareCairn = await viem.deployContract('Cairn', [getAddress(auditor.account.address)]);
+    const fresh = ('0x' + 'cc'.repeat(32)) as `0x${string}`;
+    const encCap = await fhevm.helpers.encryptUint64({
+      value: 10n,
+      contractAddress: bareCairn.address,
+      userAddress: attester.account.address,
+    });
+    await bareCairn.write.registerAsset([fresh, encCap.externalEuint64, encCap.inputProof]);
+
+    const encAmt = await fhevm.helpers.encryptUint64({
+      value: 5n,
+      contractAddress: bareCairn.address,
+      userAddress: lenderA.account.address,
+    });
+    const asLender = await viem.getContractAt('Cairn', bareCairn.address, {client: {wallet: lenderA}});
+    await assert.rejects(
+      asLender.write.pledgeWithLoan([fresh, encAmt.externalEuint64, encAmt.inputProof], {value: fee}),
+      /LoanTokenNotSet/i,
+    );
+    // nothing leaked into state: no attempt consumed on the bare registry
+    assert.equal(await bareCairn.read.getAttempts([fresh, getAddress(lenderA.account.address)]), 0n);
+  });
 });

@@ -31,9 +31,11 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
       pledge, auditor can decrypt total, unauthorized registerAsset reverts, attempt limit.
       [x] DONE 2026-12-16 - 9/9 Cairn cases green (12/12 with template tests).
 - [ ] Task 3: Deploy to BSC testnet and run a scripted demo scenario. Record addresses and tx hashes.
-- [ ] Task 4: Frontend. Wallet connect with BSC testnet switch. Screens: Attester (register asset),
-      Lender (encrypt amount in browser, pledge, decrypt accept or reject), Auditor (decrypt total).
-      Deploy to Vercel.
+      (Round 2 pending: fresh wallet set generated 2026-12-17 — fund the new deployer, see D13/D15.)
+- [x] Task 4: Frontend. Wallet connect with BSC testnet switch — WalletConnect (primary) + injected
+      browser wallet. Screens: Attester (register asset), Lender (encrypt amount in browser, pledge,
+      decrypt accept or reject), Auditor (decrypt total). Live preview hosted; Vercel steps below.
+      [x] 2026-12-17: WalletConnect wired as the wallet infra (see "WalletConnect integration" log).
 - [x] Task 5: Loan leg - DONE 2026-12-16 (6/6 loan-leg tests green, 18/18 total). Transfer
       amount = select(ok, amount, 0) exactly; rejected pledge moves nothing; release refunds.
 - [x] Task 4.5 (2026-12-17): contract audit + UI hardening pass — 3 findings fixed (one HIGH),
@@ -94,7 +96,10 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D9 | Loan leg calls Zama's deployed cUSDCMock through a minimal local IERC7984 interface; MockCUSDC.sol exists only as a local-mock test fixture | OZ confidential-contracts 0.5.3 pins @fhevm/solidity 0.11.1 (clashes with the mandated 0.14.9); interface-level integration avoids compiling any token and keeps "no custom token" honest. |
 | D10 | Deployments go through scripts/deploy-direct.ts (plain viem); Ignition modules kept for managed environments | hardhat ignition deploy hung before broadcasting on the public BSC testnet RPC (verified nonce 0); direct deploy is reliable and cheap at 0.1 gwei. |
 | D11 | Web config bakes the deployed Cairn address (0x47b8cf43...) as the DEFAULT in lib/config.ts; NEXT_PUBLIC_CAIRN_ADDRESS only overrides | The first preview deploy shipped with the env var empty, so every role screen showed a config banner ("nothing works"). Testnet address is public data; baking it removes the whole class of misconfiguration. |
-| D12 | Audit fixes stay backward-compatible (no storage/layout change); wrap guard folds into the encrypted accept bool | Avoids redeploying a fresh registry for the demo; no leak added — comparisons combine inside FHE. |
+| D12 | Audit fixes stay backward-compatible (no storage/layout change); wrap guard folds into the encrypted accept bool | Avoids redeploying a fresh registry for the demo; no leak added — comparisons combine inside FHE. (Superseded on 2026-12-17: the registry IS being redeployed after the wallet loss, so the round-2 fixes are free to use new custom errors.) |
+| D13 | Demo wallet set 2 generated (deployer/attester 0x604d2539B9Bf5bb2Bf0A87D601587C5f28Db42Cb, auditor 0x4C82A46c4e00271Ef7Be8D3A6b704B5FafD2C5e4, lenderA 0x051696e5815A15a26a50FfF781f6E6f738c6E283, lenderB 0x961BB96698f3a2C8f4Fb52ebeBfAfAaA6eec2A4F); keys live only in gitignored contracts/.env | Set 1's keys were lost with the recycled sandbox (gitignored files are not restored across recycles); ~0.04 tBNB on the old four addresses is stranded testnet money. Old FHECounter + old Cairn stay deployed but the old registry is retired (attester key lost). |
+| D14 | WalletConnect (@walletconnect/ethereum-provider 2.26.2) is the app's primary wallet infra; injected browser wallet stays as fallback; NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID enables WC, and without it the app shows a clear setup banner instead of crashing | Owner directive "use walletconnect as our wallet infra". The WC relay requires a per-app project ID (free account at cloud.walletconnect.com) which only the owner can create; everything else is wired. |
+| D15 | Fund ONLY the new deployer/attester (≈0.03 tBNB); the operator scripts transfer tBNB from the deployer to lenderA/lenderB before the demo (auditor decryption is an off-chain KMS call and needs no gas) | Minimizes owner faucet trips and avoids repeating the "forgot one wallet" funding round. |
 
 ## Task log
 
@@ -307,6 +312,61 @@ role screens showed a config banner. Fixed per D11 (baked default) + .env.local 
 What broke during the rebuild: an Edit accidentally gutted the lender `useLastAsset` helper — caught on
 the next typecheck pass and restored; final `tsc --noEmit` + `next build` clean.
 
-**Funding still pending (owner): ~0.01 tBNB each** to auditor 0xe3F4711BDbc65728d9fF67b5a0F237E1AdCd0C48,
-lenderA 0x7D1fC11E8A3709D259e233e40BdB2D1F5A67446d, lenderB 0x87d45Ba1a25156798ee3d7C2b148e36d92C81857 —
-then `npm run demo:bsc` records the Task 3 tx hashes here.
+**Funding round 1 note (2026-12-17):** the owner funded the set-1 wallets, but set 1's private keys
+were lost with the sandbox recycle (see D13). Funds on the four set-1 addresses are stranded testnet
+money. Round 2 funding request (D15): ONE transfer of ~0.03 tBNB to the new deployer/attester
+**0x604d2539B9Bf5bb2Bf0A87D601587C5f28Db42Cb** — the operator scripts then distribute to lenders,
+redeploy the registry, and run the scripted demo. Auditor needs nothing.
+
+### Round-2 audit + WalletConnect — 2026-12-17
+
+Status: DONE — 21/21 tests green (2 new regression cases), web build + typecheck clean, Playwright
+smoke check clean (0 console errors, 0px horizontal overflow on all routes at 1440px and 390px).
+
+#### Contract audit round 2 (all fixed in contracts/Cairn.sol)
+
+Re-verified the full contract line by line after the round-1 fixes. Two new findings, both LOW/UX
+(the HIGH class from round 1 is closed):
+
+1. **AUDIT-4 (LOW) — `releasePledge` by a lender that never pledged.** The call was a gas-wasting
+   no-op that still emitted `PledgeReleased` with an unchanged total (confusing for indexers and
+   users). **Fix:** `NothingToRelease` custom error keyed off the existing cleartext `attempts`
+   counter (`attempts == 0` ⇔ never pledged) — no storage-layout change. Regression test added
+   (`reverts releasePledge for a lender that never pledged on the asset`).
+2. **AUDIT-5 (LOW) — `pledgeWithLoan` with no loan token wired** failed as an obscure returndecode
+   error against `address(0)` (the whole pledge reverts, fee included, by design — but the reason
+   was opaque). **Fix:** explicit `LoanTokenNotSet` custom error at function entry. Regression test
+   added (`reverts pledgeWithLoan when no loan token has been wired`, verifies zero attempts leak
+   into state).
+
+Also re-verified SAFE: checks-effects-interactions in pledgeWithLoan/withdrawFees/releasePledge,
+wrap guard (AUDIT-1) semantics incl. amount=0, fee accounting incl. overpayment (AUDIT-2), attempt
+cap + no reset on release, ACL grant matrix (lender: own decision/accepted/pledge only; attester +
+auditor: cap and total; no cross-lender grants).
+
+#### WalletConnect integration (owner directive: "use walletconnect as our wallet infra")
+
+- Dependency: `@walletconnect/ethereum-provider` **2.26.2** (npm latest, released 2026-12-14),
+  pinned exact. Standalone EIP-1193 provider — no appkit, no extra theming layers.
+- `web/lib/wallet.ts` rewritten: one ACTIVE provider abstraction (`setActiveProvider` /
+  `getActiveProvider`) shared by React context and non-React layers (viem wallet client, Zama SDK
+  binding); `connectWalletConnect()` (init once per page load, adopt persisted session or open the
+  built-in QR modal); `restoreWalletConnect()` (silent session restore from localStorage, no relay
+  pairing opened on load); `disconnectWallet()` (WC session teardown); `chainIdOf` /
+  `ensureChainOn` / `accountsOn` all provider-agnostic (work identically injected or relayed).
+- `web/lib/wallet-context.tsx`: `connect(kind)` for both kinds, `switchChain()` extracted (used by
+  the RoleGate "wrong network" screen), `disconnect()` tears down WC properly, `walletKind` +
+  `connectingKind` exposed for the UI; persisted WC sessions are restored on load.
+- `web/lib/zama.ts`: viem `walletClient` (tx sending + SDK binding) now binds to the ACTIVE
+  provider — WC users sign through the relay like injected users do.
+- `web/components/ConnectButton.tsx`: two always-visible buttons in normal flow (no dropdown, no
+  overlay): **WalletConnect** (primary, emerald) and **Browser wallet**; connected state shows a
+  WC chip, the address (explorer link), network-switch prompt, and a Disconnect button.
+- Unconfigured WC (no project ID yet, D14): clicking WalletConnect shows a dismissible banner with
+  the exact setup steps; nothing crashes; injected path unaffected.
+- Verified by Playwright (`scripts/wc-smoke.py`): both buttons render; WC-without-project-id banner
+  appears; new demo wallet addresses on the home page; old set-1 addresses gone; 0 console errors;
+  0 page errors; 0px horizontal overflow on /, /attester, /lender, /auditor at 1440px and 390px.
+- Owner TODO (2 minutes, D14): create a project at cloud.walletconnect.com, then set
+  `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (locally in web/.env.local and on the host) and redeploy
+  the web app. Everything else is ready.

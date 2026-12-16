@@ -20,7 +20,7 @@ export function RoleGate({
   allowedWhen?: (me: Address) => Promise<boolean>;
   children: React.ReactNode;
 }) {
-  const { account, chainOk, connect } = useWallet();
+  const { account, chainOk, switchChain } = useWallet();
   const [allowed, setAllowed] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export function RoleGate({
     return (
       <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5 text-sm text-amber-200">
         <p>Your wallet is on the wrong network. Switch to BNB Smart Chain testnet (chain 97).</p>
-        <button onClick={() => void connect()} className={buttonSecondaryClass + " mt-3"}>
+        <button onClick={() => void switchChain()} className={buttonSecondaryClass + " mt-3"}>
           Switch network
         </button>
       </div>

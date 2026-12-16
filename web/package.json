@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@walletconnect/ethereum-provider": "2.26.2",
     "@zama-fhe/sdk": "^3.9.2",
     "next": "^15.5.4",
     "react": "^19.1.0",

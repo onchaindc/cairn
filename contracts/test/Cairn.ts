@@ -190,6 +190,16 @@ void describe('Cairn', async function () {
     assert.equal(await decryptFor(total, auditor, 'uint64'), 80n);
   });
 
+  it('reverts releasePledge for a lender that never pledged on the asset', async function () {
+    // The intruder wallet has consumed zero attempts everywhere: there is nothing
+    // to release, so the call must revert instead of emitting a fake release event.
+    const asIntruder = await viem.getContractAt('Cairn', cairn.address, {client: {wallet: intruder}});
+    await assert.rejects(asIntruder.write.releasePledge([ASSET2]), /NothingToRelease/i);
+    // sanity: the released total above (80) is unchanged
+    const total = await cairn.read.getTotalPledged([ASSET2]);
+    assert.equal(await decryptFor(total, auditor, 'uint64'), 80n);
+  });
+
   it('the auditor can decrypt the running total; other lenders cannot', async function () {
     // ASSET1 state: A pledged 60 (accepted), B rejected. Total is 60.
     const total = await cairn.read.getTotalPledged([ASSET1]);

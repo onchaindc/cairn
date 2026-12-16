@@ -75,7 +75,7 @@ const wallets = [
 ];
 
 export default function Home() {
-  const { account, connect, connecting } = useWallet();
+  const { account, connect, connectingKind } = useWallet();
 
   return (
     <div className="space-y-12">
@@ -100,11 +100,11 @@ export default function Home() {
           </Link>
           {!account && (
             <button
-              onClick={() => void connect()}
-              disabled={connecting}
+              onClick={() => void connect("walletconnect")}
+              disabled={connectingKind !== null}
               className="inline-flex items-center justify-center rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-slate-200 hover:bg-white/10 disabled:opacity-60"
             >
-              {connecting ? "Connecting…" : "Connect wallet"}
+              {connectingKind === "walletconnect" ? "Opening…" : "Connect WalletConnect"}
             </button>
           )}
         </div>
