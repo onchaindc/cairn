@@ -518,3 +518,10 @@ they are generated.
   cairn-registry-ml3p (file .zcode-site.json is gitignored by convention; recreate it with
   {"siteId":"2133213921587261440","domainLabel":"cairn-registry-ml3p"} and deploy with
   `zcode-site deploy .zcode-site/stage --site 2133213921587261440`).
+
+- Preview redeployed 2026-12-17 (deployment id 2133325982866767872, site 2133213921587261440):
+  **https://cairn-registry-ml3p.zai-ai.site** — home + all role routes 200, replay now carries the
+  REAL recorded run (tx hashes + BscScan links baked into the bundle, verified in the served JS),
+  /api/demo/* still returns the friendly no_keys card (public preview packages cannot hold the
+  demo keys by design — set them on Vercel per the keys handoff file). ZCode linkage file
+  (.zcode-site.json) recreated after the sandbox recycle.
