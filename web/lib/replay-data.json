@@ -1,7 +1,39 @@
 {
-  "recorded": false,
-  "recordedAt": "",
-  "assetId": "",
+  "recorded": true,
+  "recordedAt": "2026-12-16T22:15:46.313Z",
+  "assetId": "0x4158a4901d6c7f9d0c1b46e3c59769fcf7b603c2a487bc88c07484bc3b24f129",
   "cap": "100",
-  "steps": []
+  "steps": [
+    {
+      "kind": "register",
+      "who": "Attester",
+      "tx": "0x8f59e846b470ce44f37e9c77abcdc0ba6db008df6ce446d0189e969e2e592f2f",
+      "sentence": "The attester registered the asset with an encrypted cap of 100. The cap is unreadable on-chain."
+    },
+    {
+      "kind": "pledge",
+      "who": "A",
+      "accepted": true,
+      "tx": "0xbe269c85e19ed8354c48721563eb100d186d3242ae9003d600e16849a70ee6ae",
+      "sentence": "Lender A pledged an encrypted amount. The contract checked it against the cap and accepted it. Only A can decrypt this outcome."
+    },
+    {
+      "kind": "pledge",
+      "who": "B",
+      "accepted": false,
+      "tx": "0x77a8e9af5c834adeac97a31c63ea7154bba9d05489f404d94dae1c0e9fabd4ed",
+      "sentence": "Lender B pledged an encrypted amount. The contract rejected it and nothing moved. B learned nothing about Lender A."
+    },
+    {
+      "kind": "acl",
+      "who": "B",
+      "sentence": "Lender B tried to read Lender A's pledge. The permissions layer blocked the decryption."
+    },
+    {
+      "kind": "audit",
+      "who": "Auditor",
+      "total": "60",
+      "sentence": "The auditor decrypted the running total: 60. Individual pledges stay encrypted."
+    }
+  ]
 }
