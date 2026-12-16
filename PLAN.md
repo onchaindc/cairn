@@ -36,6 +36,9 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
       Deploy to Vercel.
 - [x] Task 5: Loan leg - DONE 2026-12-16 (6/6 loan-leg tests green, 18/18 total). Transfer
       amount = select(ok, amount, 0) exactly; rejected pledge moves nothing; release refunds.
+- [x] Task 4.5 (2026-12-17): contract audit + UI hardening pass — 3 findings fixed (one HIGH),
+      regression test added (19/19 green), frontend rebuilt firm/professional, redeployed.
+      See "Audit + UI rebuild" log below.
 - [ ] Task 6: Docs. README for judges, architecture diagram, table of what is encrypted and who can
       decrypt, threat model, run instructions.
 - [ ] Task 7: Submission kit. 3-minute demo script, X thread draft, HackQuest submission text.
@@ -90,6 +93,8 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D8 | Live demo hosted on ZCode Sites preview (https://cairn-registry-ml3p.zai-ai.site) instead of Vercel for now | No Vercel credentials in this environment (truly blocked); competition needs a working demo URL. Vercel steps documented in Task 4; same repo deploys there unchanged (next.config has output:standalone which Vercel ignores). |
 | D9 | Loan leg calls Zama's deployed cUSDCMock through a minimal local IERC7984 interface; MockCUSDC.sol exists only as a local-mock test fixture | OZ confidential-contracts 0.5.3 pins @fhevm/solidity 0.11.1 (clashes with the mandated 0.14.9); interface-level integration avoids compiling any token and keeps "no custom token" honest. |
 | D10 | Deployments go through scripts/deploy-direct.ts (plain viem); Ignition modules kept for managed environments | hardhat ignition deploy hung before broadcasting on the public BSC testnet RPC (verified nonce 0); direct deploy is reliable and cheap at 0.1 gwei. |
+| D11 | Web config bakes the deployed Cairn address (0x47b8cf43...) as the DEFAULT in lib/config.ts; NEXT_PUBLIC_CAIRN_ADDRESS only overrides | The first preview deploy shipped with the env var empty, so every role screen showed a config banner ("nothing works"). Testnet address is public data; baking it removes the whole class of misconfiguration. |
+| D12 | Audit fixes stay backward-compatible (no storage/layout change); wrap guard folds into the encrypted accept bool | Avoids redeploying a fresh registry for the demo; no leak added — comparisons combine inside FHE. |
 
 ## Task log
 
@@ -252,3 +257,56 @@ Status: NOT STARTED
 ### Task 7 — Submission kit
 
 Status: NOT STARTED
+
+### Audit + UI rebuild — 2026-12-17
+
+Status: DONE — 19/19 tests green, app rebuilt and redeployed
+
+#### Contract audit findings (all fixed in contracts/Cairn.sol)
+
+1. **AUDIT-1 (HIGH) — euint64 wrap overflow in `_doPledge`.** `FHE.add(total, amount)` is modulo 2^64:
+   a lender could encrypt `amount = 2^64 - total + margin`; the wrapped sum passes `(total+amount) <= cap`
+   and a bogus huge `accepted` poisons the ledger (release would then wrap the total again; the loan leg
+   would try to move a nonsense amount). **Fix:** `ok = and(le(newTotal, cap), ge(newTotal, amount))` —
+   `newTotal < amount` happens exactly when the add wrapped. Zero leakage; regression test added
+   (`rejects an overflow-wrapped pledge...`) proving total stays 60 after an attack that would have
+   "accepted" under the old code.
+2. **AUDIT-2 (LOW) — overpaid attempt fee locked forever.** Contract kept all of `msg.value` but accrued
+   only ATTEMPT_FEE, so any overpayment could never be withdrawn. **Fix:** `accruedFees += msg.value`.
+3. **AUDIT-3 (INFO) — `setLoanToken` emitted no event.** **Fix:** `LoanTokenSet` event added.
+
+Also re-verified as SAFE during the audit: checks-effects-interactions in pledgeWithLoan/withdrawFees,
+attemptsLeft underflow (capped in _doPledge), releasePledge invariant (total >= pledged holds once
+AUDIT-1 is fixed), lender isolation of decryption rights, no attempt-counter reset on release.
+
+#### Web app rebuild (fixes: "nothing works", buttons dead, no sections, page dancing)
+
+Root cause of "nothing works": the previous preview was built WITHOUT NEXT_PUBLIC_CAIRN_ADDRESS, so all
+role screens showed a config banner. Fixed per D11 (baked default) + .env.local for builds.
+
+- **Firm UI:** all entry animations removed (no animate-fade-up, no transforms, no zoom, no parallax);
+  hover feedback is color-only; header is solid (no backdrop-blur); `overflow-x: clip` on html/body;
+  long hex uses break-hex wrapping; only z-index in the app is the sticky header (z-10); no overlays.
+- **Shared wallet state:** new lib/wallet-context.tsx — single WalletProvider for the whole app (the old
+  per-component hook created independent state per component and could go stale between header and page);
+  connect/switch failures now surface in a dismissible banner under the header instead of dying silently
+  as unhandled promise rejections (this is why buttons previously looked dead).
+- **Role gating actually wired:** attester screen checks `attester()` on-chain, auditor checks `auditor()`
+  on-chain, lender is open to any connected wallet. RoleGate was dead code before.
+- **Addresses everywhere:** home page has a "Live deployment" section with the registry address (+ copy +
+  explorer), FHECounter reference, and all four demo wallets with explorer links and copy buttons.
+  Private keys are never displayed (they stay in gitignored contracts/.env).
+- **Working flows:** attester stores the last registered assetId in localStorage; lender/auditor offer
+  "Use last registered asset"; explicit validation messages (empty/invalid inputs) instead of raw BigInt
+  crashes; every async button is try/catch'd with friendly copy; attempts-left view on the lender screen.
+- Verified with Playwright: mock EIP-1193 provider injected; attester gate passes / auditor gate correctly
+  rejects; horizontal overflow = 0px on all pages at 1440px and 390px; zero console/page errors.
+- Redeployed: **https://cairn-registry-ml3p.zai-ai.site** (health 200 on all 4 routes, contract address
+  visible in served HTML; deployment id 2133231351743148032, 2026-12-17).
+
+What broke during the rebuild: an Edit accidentally gutted the lender `useLastAsset` helper — caught on
+the next typecheck pass and restored; final `tsc --noEmit` + `next build` clean.
+
+**Funding still pending (owner): ~0.01 tBNB each** to auditor 0xe3F4711BDbc65728d9fF67b5a0F237E1AdCd0C48,
+lenderA 0x7D1fC11E8A3709D259e233e40BdB2D1F5A67446d, lenderB 0x87d45Ba1a25156798ee3d7C2b148e36d92C81857 —
+then `npm run demo:bsc` records the Task 3 tx hashes here.
