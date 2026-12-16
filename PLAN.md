@@ -88,6 +88,7 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D5 | Deployer wallet: dedicated key generated for Cairn, kept in contracts/.env (gitignored) | Owner gave no BSC key; generating our own avoids touching owner funds. Address recorded here once funded. |
 | D6 | `.env` + dotenv for BSC network config (Hardhat keystore kept as alternative) | Owner rule says use .env and keep .env.example updated. |
 | D7 | Scaffold = copy of zama-ai/fhevm-hardhat-template, renamed cairn-contracts, deps pinned via its package-lock | Docs/template are the source of truth for versions; safest config. |
+| D8 | Live demo hosted on ZCode Sites preview (https://cairn-registry-ml3p.zai-ai.site) instead of Vercel for now | No Vercel credentials in this environment (truly blocked); competition needs a working demo URL. Vercel steps documented in Task 4; same repo deploys there unchanged (next.config has output:standalone which Vercel ignores). |
 
 ## Task log
 
@@ -194,8 +195,11 @@ Status: BUILT — app complete and `next build` green; hosting step below
       lazy dynamic import (client-only); all decryption through sdk.decryption.decryptValues
 - [x] web/.env.example (NEXT_PUBLIC_CAIRN_ADDRESS, NEXT_PUBLIC_BSC_RPC, NEXT_PUBLIC_CHAIN_ID)
 - [x] `npm run build` — 4 static routes, typecheck clean
-- [ ] Hosting: NO Vercel credentials were provided, so the live demo is published via ZCode
-      Sites preview (decision D8) and exact Vercel steps are documented for the owner below.
+- [x] Hosting (D8): no Vercel credentials were provided, so the live demo is published on a
+      ZCode Sites preview: **https://cairn-registry-ml3p.zai-ai.site** (health check 200 on
+      deploy, 2026-12-16). Vercel remains the competition target — exact steps below; deploy the
+      same repo there and the preview can be retired. The role screens show a configuration
+      notice until NEXT_PUBLIC_CAIRN_ADDRESS is set (needs Task 3 deployment).
       Set NEXT_PUBLIC_CAIRN_ADDRESS on the host once Task 3's deployment lands.
 - Vercel (owner, 2 commands): `cd web && npx vercel` then
   `vercel env add NEXT_PUBLIC_CAIRN_ADDRESS` (value = Cairn contract address on 97),

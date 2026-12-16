@@ -21,3 +21,7 @@ build/
 coverage/
 *.log
 .DS_Store
+
+# ZCode Sites staging (local deploy artifacts)
+.zcode-site/
+.zcode-site.json
