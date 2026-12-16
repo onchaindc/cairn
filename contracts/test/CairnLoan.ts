@@ -51,7 +51,7 @@ void describe('Cairn loan leg (confidential USDC escrow)', async function () {
 
   async function fundAndApprove(lender: typeof lenderA, amount: bigint): Promise<void> {
     const asLender = await viem.getContractAt('MockCUSDC', cusdc.address, {client: {wallet: lender}});
-    await asLender.write.mint([getAddress(lender.account.address), amount]);
+    await asLender.write.mint([getAddress(lender.account.address), amount] as never);
     await asLender.write.setOperator([cairn.address, 2n ** 48n - 1n]);
   }
 
