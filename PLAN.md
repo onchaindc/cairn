@@ -370,3 +370,7 @@ auditor: cap and total; no cross-lender grants).
 - Owner TODO (2 minutes, D14): create a project at cloud.walletconnect.com, then set
   `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (locally in web/.env.local and on the host) and redeploy
   the web app. Everything else is ready.
+- Live preview redeployed with this build: **https://cairn-registry-ml3p.zai-ai.site** (deployment
+  id 2133288265160228864, health check 200; served HTML verified to contain the WalletConnect +
+  Browser wallet buttons and the set-2 deployer address). The old Cairn address remains baked as
+  the registry default until the set-2 deployment lands (see Task 3 round 2).
