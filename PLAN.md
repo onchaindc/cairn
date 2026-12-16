@@ -476,3 +476,15 @@ with the sandbox recycle (contracts/.env absent; only .env.example is in git). F
 set-2 addresses are stranded testnet money unless the owner kept a copy of the keys outside the
 sandbox. Set-3 keys must be persisted by the owner (password manager / Vercel env) the moment
 they are generated.
+
+- Redeployed the live preview with the gold ledger build (same site, deployment id
+  2133314492382081024, 2026-12-17): **https://cairn-registry-ml3p.zai-ai.site** — all four routes
+  200, home serves the new copy, /api/demo/* returns the friendly no_keys message until the
+  DEMO_* env vars are set on the host. Site linkage (web/.zcode-site.json equivalent at repo
+  root) is now committed so future sandbox recycles keep it.
+- Vercel is still the competition target; the exact env vars + 3 commands are above. This sandbox
+  holds no Vercel credentials, so the Vercel deploy itself is an owner step.
+- ZCode site linkage recorded for future sessions: siteId 2133213921587261440, domainLabel
+  cairn-registry-ml3p (file .zcode-site.json is gitignored by convention; recreate it with
+  {"siteId":"2133213921587261440","domainLabel":"cairn-registry-ml3p"} and deploy with
+  `zcode-site deploy .zcode-site/stage --site 2133213921587261440`).

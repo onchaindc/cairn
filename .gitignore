@@ -25,3 +25,6 @@ coverage/
 # ZCode Sites staging (local deploy artifacts)
 .zcode-site/
 .zcode-site.json
+
+# zcode site deploy stage (build artifact, never commit)
+.zcode-site/
