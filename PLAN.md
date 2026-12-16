@@ -35,8 +35,8 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 - [ ] Task 4: Frontend. Wallet connect with BSC testnet switch. Screens: Attester (register asset),
       Lender (encrypt amount in browser, pledge, decrypt accept or reject), Auditor (decrypt total).
       Deploy to Vercel.
-- [ ] Task 5: Loan leg if time allows. Use Zama's mock confidential USDC from the BSC testnet
-      registry. Loan transfer amount = select(ok, amount, 0) so a rejected pledge moves nothing.
+- [x] Task 5: Loan leg - DONE 2026-12-16 (6/6 loan-leg tests green, 18/18 total). Transfer
+      amount = select(ok, amount, 0) exactly; rejected pledge moves nothing; release refunds.
 - [ ] Task 6: Docs. README for judges, architecture diagram, table of what is encrypted and who can
       decrypt, threat model, run instructions.
 - [ ] Task 7: Submission kit. 3-minute demo script, X thread draft, HackQuest submission text.
@@ -89,6 +89,7 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D6 | `.env` + dotenv for BSC network config (Hardhat keystore kept as alternative) | Owner rule says use .env and keep .env.example updated. |
 | D7 | Scaffold = copy of zama-ai/fhevm-hardhat-template, renamed cairn-contracts, deps pinned via its package-lock | Docs/template are the source of truth for versions; safest config. |
 | D8 | Live demo hosted on ZCode Sites preview (https://cairn-registry-ml3p.zai-ai.site) instead of Vercel for now | No Vercel credentials in this environment (truly blocked); competition needs a working demo URL. Vercel steps documented in Task 4; same repo deploys there unchanged (next.config has output:standalone which Vercel ignores). |
+| D9 | Loan leg calls Zama's deployed cUSDCMock through a minimal local IERC7984 interface; MockCUSDC.sol exists only as a local-mock test fixture | OZ confidential-contracts 0.5.3 pins @fhevm/solidity 0.11.1 (clashes with the mandated 0.14.9); interface-level integration avoids compiling any token and keeps "no custom token" honest. |
 
 ## Task log
 
@@ -208,7 +209,31 @@ Status: BUILT — app complete and `next build` green; hosting step below
 
 ### Task 5 — Loan leg (confidential USDC)
 
-Status: NOT STARTED (if time allows)
+Status: DONE 2026-12-16 — 6/6 loan-leg scenarios pass (18/18 tests total)
+
+- [x] contracts/Cairn.sol extended: `setLoanToken` (attester, one-shot) wires the confidential
+      loan token (Zama's mock confidential USDC on BSC testnet); `pledgeWithLoan` escrows exactly
+      `accepted = select(ok, amount, 0)` via `IERC7984.confidentialTransferFrom` — a rejected
+      pledge transfers the encrypted zero and moves nothing; `releasePledge` refunds the escrowed
+      amount (contract is its own implicit ERC-7984 operator).
+- [x] contracts/MockCUSDC.sol: TEST FIXTURE ONLY mirroring the ERC-7984 surface for the local
+      FHEVM mock (product/demo uses Zama's deployed cUSDCMock - address to be taken from
+      zama-ai/protocol-registry testnet.json at deploy time and passed to setLoanToken).
+- [x] test/CairnLoan.ts: escrow on accept / nothing moves on reject / refund on release /
+      zero-amount no-op / atomic rollback when lender never approved the contract as operator /
+      setLoanToken guards.
+- What broke / lessons:
+  1. @openzeppelin/confidential-contracts 0.5.3 pins @fhevm/solidity 0.11.1 -> would clash with the
+     docs-mandated 0.14.9 stack. Decision D9: integrate at the interface level (minimal IERC7984),
+     never compile a token ourselves.
+  2. Cross-contract FHE ACL: the token contract runs FHE ops on the handle Cairn passes in, so
+     Cairn must FHE.allow(accepted/refund, loanToken) before the external call.
+  3. A holder is implicitly its own ERC-7984 operator (OZ impl), which is what makes the
+     contract's self-refund work without extra approvals.
+  4. Test fixtures also need a config base contract (ZamaMultiChainConfig) or every FHE op reverts
+     on the mock.
+- Loan-leg frontend UI: intentionally not built (registry is the judged core; the loan leg is
+  contract-complete and tested). Recorded as known scope cut.
 
 ### Task 6 — Docs
 

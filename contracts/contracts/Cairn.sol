@@ -4,6 +4,21 @@ pragma solidity ^0.8.24;
 import {FHE, ebool, euint64, externalEuint64} from "@fhevm/solidity/lib/FHE.sol";
 import {ZamaMultiChainConfig} from "@fhevm/solidity/config/ZamaConfig.sol";
 
+// Minimal ERC-7984 (confidential fungible token) surface used by the Cairn loan leg.
+// We call Zama's deployed mock confidential USDC on BSC testnet through this interface
+// instead of compiling the OpenZeppelin confidential contracts package (0.5.3 pins
+// fhevm solidity 0.11.1, which would clash with the 0.14.9 stack mandated by the
+// current Zama docs).
+interface IERC7984 {
+    function confidentialBalanceOf(address account) external view returns (euint64);
+
+    function setOperator(address operator, uint48 until) external;
+
+    function isOperator(address holder, address spender) external view returns (bool);
+
+    function confidentialTransferFrom(address from, address to, euint64 amount) external returns (euint64);
+}
+
 /// @title Cairn - a confidential collateral registry that stops double-pledging.
 /// @author onchaindc
 /// @notice An asset owner/attester registers an asset with an ENCRYPTED value cap.
@@ -49,6 +64,9 @@ contract Cairn is ZamaMultiChainConfig {
 
     /// @notice Pledge fees accrued, withdrawable by the attester.
     uint256 public accruedFees;
+
+    /// @notice Confidential loan token (e.g. Zama's mock confidential USDC) used by the loan leg.
+    address public loanToken;
 
     event AssetRegistered(bytes32 indexed assetId, address indexed attester, bytes32 capHandle);
     event PledgeAttempted(
@@ -106,7 +124,14 @@ contract Cairn is ZamaMultiChainConfig {
         emit AssetRegistered(assetId, msg.sender, euint64.unwrap(cap));
     }
 
-    /// @notice Pledge an encrypted amount against an asset.
+    /// @notice Wire the confidential loan token (e.g. Zama's cUSDCMock on BSC testnet). One shot.
+    function setLoanToken(address token) external onlyAttester {
+        require(token != address(0), "CAIRN: zero token");
+        require(loanToken == address(0), "CAIRN: loan token already set");
+        loanToken = token;
+    }
+
+    /// @notice Pledge an encrypted amount against an asset (no loan token movement).
     /// @dev accepted = select((total + amount) <= cap, amount, 0); total and the
     /// lender's cumulative pledge only ever grow by `accepted`, so a rejected
     /// pledge changes nothing. Reverts when the attempt budget is exhausted.
@@ -114,7 +139,24 @@ contract Cairn is ZamaMultiChainConfig {
     function pledge(bytes32 assetId, externalEuint64 encryptedAmount, bytes calldata inputProof) external payable {
         if (!_assets[assetId].registered) revert AssetNotRegistered();
         if (msg.value < ATTEMPT_FEE) revert InsufficientFee();
+        _doPledge(assetId, encryptedAmount, inputProof);
+    }
 
+    /// @notice Pledge AND escrow the loan amount in the confidential loan token.
+    /// @dev The token move is exactly `accepted = select(ok, amount, 0)` encrypted: a rejected
+    /// pledge transfers the encrypted zero - it moves nothing. The lender must have approved this
+    /// contract as an operator on their confidential balance beforehand (`IERC7984.setOperator`).
+    function pledgeWithLoan(bytes32 assetId, externalEuint64 encryptedAmount, bytes calldata inputProof) external payable {
+        if (!_assets[assetId].registered) revert AssetNotRegistered();
+        if (msg.value < ATTEMPT_FEE) revert InsufficientFee();
+        euint64 accepted = _doPledge(assetId, encryptedAmount, inputProof);
+        // checks-effects-interactions: all state is final before this external call.
+        // The token contract performs FHE ops on the handle we pass in, so it needs ACL on it.
+        FHE.allow(accepted, loanToken);
+        IERC7984(loanToken).confidentialTransferFrom(msg.sender, address(this), accepted);
+    }
+
+    function _doPledge(bytes32 assetId, externalEuint64 encryptedAmount, bytes calldata inputProof) internal returns (euint64 accepted) {
         Ledge storage ledge = _ledges[assetId][msg.sender];
         if (ledge.attempts >= MAX_ATTEMPTS) revert AttemptLimitReached();
         ledge.attempts += 1;
@@ -125,7 +167,7 @@ contract Cairn is ZamaMultiChainConfig {
 
         euint64 newTotal = FHE.add(asset.totalPledged, amount);
         ebool ok = FHE.le(newTotal, asset.cap);
-        euint64 accepted = FHE.select(ok, amount, FHE.asEuint64(0));
+        accepted = FHE.select(ok, amount, FHE.asEuint64(0));
 
         euint64 updatedTotal = FHE.select(ok, newTotal, asset.totalPledged);
         euint64 updatedPledge = FHE.add(ledge.pledged, accepted);
@@ -161,7 +203,8 @@ contract Cairn is ZamaMultiChainConfig {
 
     /// @notice Release the caller's full pledged amount, freeing room for others.
     /// @dev The lender's cumulative pledge is subtracted from the running total and
-    /// reset to zero. Attempt counters are NOT reset (see threat model).
+    /// reset to zero. Attempt counters are NOT reset (see threat model). If the loan
+    /// leg is wired, the escrowed confidential tokens are transferred back.
     function releasePledge(bytes32 assetId) external {
         if (!_assets[assetId].registered) revert AssetNotRegistered();
 
@@ -170,6 +213,7 @@ contract Cairn is ZamaMultiChainConfig {
 
         euint64 newTotal = FHE.sub(asset.totalPledged, ledge.pledged);
         euint64 zero = FHE.asEuint64(0);
+        euint64 refund = ledge.pledged; // captured before reset; the caller is implicitly its own operator's holder
 
         asset.totalPledged = newTotal;
         ledge.pledged = zero;
@@ -182,6 +226,14 @@ contract Cairn is ZamaMultiChainConfig {
         FHE.allow(zero, msg.sender);
 
         emit PledgeReleased(assetId, msg.sender, euint64.unwrap(newTotal));
+
+        // Loan leg refund: escrowed tokens flow back to the releasing lender. The contract is
+        // the holder, and a holder is implicitly its own operator, so transferFrom works.
+        // The token needs ACL on the refund handle to run its encrypted arithmetic.
+        if (loanToken != address(0)) {
+            FHE.allow(refund, loanToken);
+            IERC7984(loanToken).confidentialTransferFrom(address(this), msg.sender, refund);
+        }
     }
 
     // ---------- encrypted-state views (handles only; decryption enforced by ACL) ----------
