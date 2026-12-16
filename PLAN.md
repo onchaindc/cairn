@@ -30,6 +30,7 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 - [ ] Task 2: Cairn contract + tests using the local FHEVM mock. Cover: A accepted, B rejected,
       exact-cap boundary, zero amount, release frees room, lender cannot decrypt another lender's
       pledge, auditor can decrypt total, unauthorized registerAsset reverts, attempt limit.
+      [x] DONE 2026-12-16 - 9/9 Cairn cases green (12/12 with template tests).
 - [ ] Task 3: Deploy to BSC testnet and run a scripted demo scenario. Record addresses and tx hashes.
 - [ ] Task 4: Frontend. Wallet connect with BSC testnet switch. Screens: Attester (register asset),
       Lender (encrypt amount in browser, pledge, decrypt accept or reject), Auditor (decrypt total).
@@ -123,15 +124,44 @@ Records:
 - What broke: none in build/typecheck/test. Faucet automation: official faucet uses hCaptcha +
   WebSocket claim flow — not claimable programmatically; several known API endpoints return HTML.
   Manual funding needed (see next line).
-- FUNDING NOTE (owner action, ~2 min): send any tBNB (0.3+ recommended) to
-  0xE307A3A6580Fb81C1476db8ED878B3C31AbBaE9B via https://www.bnbchain.org/en/testnet-faucet
-  or any BSC testnet faucet. The moment funds land: `npm run deploy:bsc`, put the printed
-  address into .env FHECOUNTER_ADDRESS, `npm run task1` — then the deploy tx + decrypt result
-  get recorded here. Everything else proceeds without funding.
+- FUNDING NOTE (owner action, ~5 min): fund these 4 addresses with tBNB (0.3+ each recommended)
+  via https://www.bnbchain.org/en/testnet-faucet or any BSC testnet faucet:
+  attester 0xE307A3A6580Fb81C1476db8ED878B3C31AbBaE9B, auditor 0xe3F4711BDbc65728d9fF67b5a0F237E1AdCd0C48,
+  lenderA 0x7D1fC11E8A3709D259e233e40BdB2D1F5A67446d, lenderB 0x87d45Ba1a25156798ee3d7C2b148e36d92C81857.
+  Check anytime with `npm run balance`. The moment funds land:
+  `npm run deploy:bsc` (FHECounter) -> set FHECOUNTER_ADDRESS -> `npm run task1` (Task 1 on-chain proof),
+  then `npm run deploy:cairn:bsc` + `npm run demo:bsc` (Task 3). Everything else proceeds without funding.
 
 ### Task 2 — Cairn contract + tests (local mock)
 
-Status: NOT STARTED (design fixed in brief; will implement after Task 1 passes)
+Status: DONE 2026-12-16 — 9/9 required cases pass (12/12 with template tests)
+
+- [x] contracts/Cairn.sol — roles: attester (immutable, deployer), auditor (immutable ctor param),
+      lenders (any address). registerAsset / pledge / releasePledge exactly per brief:
+      accepted = select((total+amount) <= cap, amount, 0); total and per-lender cumulative pledge
+      only grow by `accepted`; events carry handles (PledgeAttempted, PledgeReleased,
+      AssetRegistered). Encrypted getters return handles; decryption enforced by ACL.
+- [x] Anti-probing: ATTEMPT_FEE = 0.001 BNB per pledge attempt, MAX_ATTEMPTS = 5 per lender per
+      asset (reverts beyond); fees accrue to the contract, attester-only withdrawFees. Attempts
+      are NOT reset on release. Full analysis lives in the threat model (Task 6).
+- [x] test/Cairn.ts (node:test + FHEVM mock): A accepted / B rejected / exact-cap boundary /
+      zero amount / release frees room / lender cannot decrypt another lender's pledge or the
+      total / auditor decrypts total / unauthorized registerAsset reverts / attempt limit + fee
+      accounting / unregistered asset reverts.
+- [x] ignition/modules/Cairn.ts (auditor from AUDITOR_ADDRESS, defaults to deployer)
+- [x] Demo wallets: deployer/attester 0xE307A3A6580Fb81C1476db8ED878B3C31AbBaE9B, auditor
+      0xe3F4711BDbc65728d9fF67b5a0F237E1AdCd0C48, lenderA 0x7D1fC11E8A3709D259e233e40BdB2D1F5A67446d,
+      lenderB 0x87d45Ba1a25156798ee3d7C2b148e36d92C81857 (keys in gitignored .env only)
+- What broke / lessons:
+  1. User decryption requires the DAPP CONTRACT itself to be authorized on each handle the SDK
+     asks the KMS to sign (mock error: "Dapp contract ... is not authorized to user decrypt
+     handle ..."). Fix: FHE.allowThis(ok) + FHE.allowThis(accepted) in pledge.
+  2. Decrypting an uninitialized (all-zero) handle throws "Handle is not initialized" — for a
+     lender that has never pledged, tests assert the zero handle instead of decrypting.
+  3. accruedFees is contract-wide; test expectations must count prior tests' pledges.
+  4. node:test runs `it` blocks strictly in declaration order; the fee test reads accruedFees
+     before its own pledges.
+- Command: `npm test` (in contracts/) — no funds needed; mock network is in-process.
 
 ### Task 3 — Deploy Cairn to BSC testnet + scripted demo
 

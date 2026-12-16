@@ -37,6 +37,7 @@
     "deploy:bsc": "hardhat ignition deploy --network bscTestnet ignition/modules/FHECounter.ts",
     "deploy:cairn:bsc": "hardhat ignition deploy --network bscTestnet ignition/modules/Cairn.ts",
     "gen:wallet": "hardhat run scripts/gen-wallet.ts",
+    "balance": "hardhat run scripts/check-balance.ts",
     "task1": "hardhat run scripts/task1-hello-fhe.ts --network bscTestnet",
     "lint": "npm run lint:ts && npm run prettier:check",
     "lint:ts": "eslint .",

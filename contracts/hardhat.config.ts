@@ -47,7 +47,12 @@ export default defineConfig({
       chainType: 'generic',
       chainId: 97,
       url: process.env.BSC_TESTNET_RPC_URL ?? 'https://bsc-testnet-rpc.publicnode.com',
-      accounts: process.env.PRIVATE_KEY ? [process.env.PRIVATE_KEY as `0x${string}`] : [],
+      accounts: [
+        process.env.PRIVATE_KEY,
+        process.env.AUDITOR_KEY,
+        process.env.LENDER_A_KEY,
+        process.env.LENDER_B_KEY,
+      ].filter(Boolean) as `0x${string}`[],
     },
   },
   verify: {
