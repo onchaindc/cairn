@@ -28,3 +28,4 @@ coverage/
 
 # zcode site deploy stage (build artifact, never commit)
 .zcode-site/
+tool-results/
