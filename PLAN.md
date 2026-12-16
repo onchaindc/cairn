@@ -165,7 +165,18 @@ Status: DONE 2026-12-16 — 9/9 required cases pass (12/12 with template tests)
 
 ### Task 3 — Deploy Cairn to BSC testnet + scripted demo
 
-Status: NOT STARTED
+Status: SCRIPTS READY — on-chain execution BLOCKED only by testnet funding (see funding note above)
+
+- [x] scripts/demo-scenario.ts — full demo story, re-runnable (unique assetId per run):
+      attester registers encrypted cap 100 -> lender A pledges 60 (decrypts accept + accepted=60)
+      -> lender B pledges 60 (decrypts reject + accepted=0) -> B attempts to read A's pledge and is
+      blocked by ACL -> auditor decrypts running total = 60. Writes contracts/demo-results.json
+      with every tx hash; fails loudly if any assertion of the story breaks.
+- [x] npm scripts: `deploy:cairn:bsc` (Ignition, auditor from AUDITOR_ADDRESS) and `demo:bsc`
+- [ ] Run once tBNB lands: `npm run deploy:bsc` -> `npm run task1` -> `npm run deploy:cairn:bsc`
+      -> set CAIRN_ADDRESS -> `npm run demo:bsc`. Then record here: FHECounter address/tx,
+      Cairn address/tx, demo tx hashes, demo-results.json content.
+- Records: (pending funding)
 
 ### Task 4 — Frontend (/web)
 

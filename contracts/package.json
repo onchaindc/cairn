@@ -36,6 +36,7 @@
     "deploy:sepolia": "hardhat ignition deploy --network sepolia ignition/modules/FHECounter.ts",
     "deploy:bsc": "hardhat ignition deploy --network bscTestnet ignition/modules/FHECounter.ts",
     "deploy:cairn:bsc": "hardhat ignition deploy --network bscTestnet ignition/modules/Cairn.ts",
+    "demo:bsc": "hardhat run scripts/demo-scenario.ts --network bscTestnet",
     "gen:wallet": "hardhat run scripts/gen-wallet.ts",
     "balance": "hardhat run scripts/check-balance.ts",
     "task1": "hardhat run scripts/task1-hello-fhe.ts --network bscTestnet",
