@@ -31,7 +31,9 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
       pledge, auditor can decrypt total, unauthorized registerAsset reverts, attempt limit.
       [x] DONE 2026-12-16 - 9/9 Cairn cases green (12/12 with template tests).
 - [ ] Task 3: Deploy to BSC testnet and run a scripted demo scenario. Record addresses and tx hashes.
-      (Round 2 pending: fresh wallet set generated 2026-12-17 — fund the new deployer, see D13/D15.)
+      (Round 2 in progress: wallet set 3 generated 2026-12-17, keys handed to the owner via a
+      download file per D23 — owner funds the deployer/attester with ~0.05 tBNB, everything else
+      is script-driven. See the Task 3 log.)
 - [x] Task 4: Frontend. Wallet connect with BSC testnet switch — WalletConnect (primary) + injected
       browser wallet. Screens: Attester (register asset), Lender (encrypt amount in browser, pledge,
       decrypt accept or reject), Auditor (decrypt total). Live preview hosted; Vercel steps below.
@@ -109,6 +111,7 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D20 | Design tokens fixed to the owner's gold ledger spec: bg #0B0B0A, surface #141413, line #26241F, stones #3A3731/#4A463F/#55504A, text #F2EFE6, muted #9A958A, gold #FFD208 as the only accent (primary buttons, active tab, cap line), reject red #E5634D for rejections only, paper #F4EFE2 / ink #1B1A17 / stamp #B3402C for result cards only. Fonts via next/font/google: Fraunces (headings), IBM Plex Sans (body), IBM Plex Mono (addresses/ciphertext). 12px radius, 1px lines, no gradients, no glow, no heavy shadows, favicon = gold stones SVG | Owner spec, strict. Green has been removed everywhere (the old emerald palette is gone). |
 | D21 | Explorer links switched to testnet.bscscan.com for every tx (home demo, replay, role screens, header address chip) | Owner spec: "Show a BscScan link for every transaction"; replaces testnet.bnbchain.org. |
 | D22 | Web lint = `next lint` with eslint-config-next 15.5.31 + eslint 9.39.5 (a deprecation warning prints, functional on Next 15) | Owner asked for "build and lint"; flat-config ESLint CLI migration deferred to a quiet day. |
+| D23 | Wallet set 3 generated (deployer/attester 0x2151fCBCA663B4129daCF4aceB380c708796d4f6, auditor 0x04345c1E68a96083F703c63B57Be82b3Fa3B6EAb, lenderA 0xD3F97fbe6f5D28e8310Fd6Fe7B00B66Ed927DaA0, lenderB 0x6121DEfD704FA4d1F1518653B7b545493Eaff97a). Owner funds ONLY the deployer/attester (~0.05 tBNB); new scripts/fund-lenders.ts splits a 0.01 tBNB stipend to each lender; auditor needs no funds. Keys are handed to the owner in a download file (cairn-demo-keys-set3.txt) to store outside the sandbox, and copied into web/.env.local for local dev | Two wallet sets were already lost to sandbox recycles (D13/D19); the handoff file makes the owner the durable copy. Single-fund + distributor means one faucet trip instead of three. The four roles must be four DIFFERENT addresses because the demo's privacy story (two independent lenders, role-gated attester/auditor) is enforced per-address by the contract. |
 
 ## Task log
 
@@ -194,9 +197,14 @@ Status: DONE 2026-12-16 — 9/9 required cases pass (12/12 with template tests)
 
 ### Task 3 — Deploy Cairn to BSC testnet + scripted demo
 
-Status: CAIRN DEPLOYED on BSC testnet (0x47b8cf43927dd5f6f85f1a0d1d929c9570953fda, recorded in
-contracts/.env as CAIRN_ADDRESS) — scripted demo awaits ~0.01 tBNB each on the three remaining
-demo wallets (see note above)
+Status: ROUND 2 IN PROGRESS (2026-12-17). Wallet set 3 generated and handed to the owner (D23).
+The old registry (0x47b8cf43...) is retired — its attester key was set-1, lost. A fresh registry
+will be deployed with the set-3 deployer as attester as soon as the owner funds it:
+
+- Owner step 1: fund 0x2151fCBCA663B4129daCF4aceB380c708796d4f6 with ~0.05 tBNB (faucet).
+- Owner step 2: keep the keys file (cairn-demo-keys-set3.txt) outside the sandbox.
+- Then scripts take over: deploy -> fund-lenders -> task1 hello -> demo:bsc -> replay:build.
+  Auditor/lender keys never need faucet trips.
 
 - [x] scripts/demo-scenario.ts — full demo story, re-runnable (unique assetId per run):
       attester registers encrypted cap 100 -> lender A pledges 60 (decrypts accept + accepted=60)
