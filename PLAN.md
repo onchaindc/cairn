@@ -24,9 +24,8 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 
 ## Roadmap
 
-- [ ] Task 1: Scaffold + BSC testnet hello world. Deploy the template's example confidential
-      contract (FHECounter) to BSC testnet, write one encrypted value, decrypt it for the owner
-      from a script. Record versions and config.
+- [x] Task 1: Scaffold + BSC testnet hello world - DONE 2026-12-16 (deployed + encrypted write
+      + owner decrypt verified on-chain; see Task 1 log for addresses and tx hashes).
 - [ ] Task 2: Cairn contract + tests using the local FHEVM mock. Cover: A accepted, B rejected,
       exact-cap boundary, zero amount, release frees room, lender cannot decrypt another lender's
       pledge, auditor can decrypt total, unauthorized registerAsset reverts, attempt limit.
@@ -90,6 +89,7 @@ Built for Zama Developer Program Season 6 / BNB Privacy Hackathon (HackQuest). D
 | D7 | Scaffold = copy of zama-ai/fhevm-hardhat-template, renamed cairn-contracts, deps pinned via its package-lock | Docs/template are the source of truth for versions; safest config. |
 | D8 | Live demo hosted on ZCode Sites preview (https://cairn-registry-ml3p.zai-ai.site) instead of Vercel for now | No Vercel credentials in this environment (truly blocked); competition needs a working demo URL. Vercel steps documented in Task 4; same repo deploys there unchanged (next.config has output:standalone which Vercel ignores). |
 | D9 | Loan leg calls Zama's deployed cUSDCMock through a minimal local IERC7984 interface; MockCUSDC.sol exists only as a local-mock test fixture | OZ confidential-contracts 0.5.3 pins @fhevm/solidity 0.11.1 (clashes with the mandated 0.14.9); interface-level integration avoids compiling any token and keeps "no custom token" honest. |
+| D10 | Deployments go through scripts/deploy-direct.ts (plain viem); Ignition modules kept for managed environments | hardhat ignition deploy hung before broadcasting on the public BSC testnet RPC (verified nonce 0); direct deploy is reliable and cheap at 0.1 gwei. |
 
 ## Task log
 
@@ -106,9 +106,7 @@ Status: CODE COMPLETE — on-chain run BLOCKED only by testnet funding (see fund
 - [x] scripts/gen-wallet.ts (dedicated deployer; key only in gitignored .env)
 - [x] scripts/task1-hello-fhe.ts: client-side encrypt via @zama-fhe/sdk, on-chain write via
       FHECounter.increment, owner decrypt via sdk.decryption.decryptValues; typechecked clean
-- [ ] Deploy FHECounter to BSC testnet (`npm run deploy:bsc`), set FHECOUNTER_ADDRESS,
-      run `npm run task1` — BLOCKED: deployer has 0 tBNB
-- [ ] PLAN.md ticked, committed, pushed
+- [x] Deployed + on-chain hello world verified (see records below); PLAN.md ticked, committed, pushed
 
 Records:
 
@@ -126,13 +124,23 @@ Records:
 - What broke: none in build/typecheck/test. Faucet automation: official faucet uses hCaptcha +
   WebSocket claim flow — not claimable programmatically; several known API endpoints return HTML.
   Manual funding needed (see next line).
-- FUNDING NOTE (owner action, ~5 min): fund these 4 addresses with tBNB (0.3+ each recommended)
-  via https://www.bnbchain.org/en/testnet-faucet or any BSC testnet faucet:
-  attester 0xE307A3A6580Fb81C1476db8ED878B3C31AbBaE9B, auditor 0xe3F4711BDbc65728d9fF67b5a0F237E1AdCd0C48,
-  lenderA 0x7D1fC11E8A3709D259e233e40BdB2D1F5A67446d, lenderB 0x87d45Ba1a25156798ee3d7C2b148e36d92C81857.
-  Check anytime with `npm run balance`. The moment funds land:
-  `npm run deploy:bsc` (FHECounter) -> set FHECOUNTER_ADDRESS -> `npm run task1` (Task 1 on-chain proof),
-  then `npm run deploy:cairn:bsc` + `npm run demo:bsc` (Task 3). Everything else proceeds without funding.
+- ON-CHAIN RESULTS (2026-12-16, funded with 0.01 tBNB at 0.1 gwei):
+  - FHECounter @ BSC testnet: 0x72d7732863257598ba858adc0cf85ef1efab48a2 (deploy tx = deployer
+    nonce 1 via scripts/deploy-direct.ts; Ignition hung on the public RPC and was bypassed)
+  - increment tx #1: 0xb6de415dc522d38b919935d4334603a3567d82afd000bfe4f94a31188b931e46
+    (block 148832364) -> handle 0x07b3f77f...00610400, owner decrypted 42
+  - increment tx #2 (idempotent rerun): 0xce32de2befed8bcafcf152e93d42022f838367a1a22ab34db8c444244985a97f
+    (block 148833072) -> 42 -> 84, owner decrypted both
+  - Cairn @ BSC testnet: 0x47b8cf43927dd5f6f85f1a0d1d929c9570953fda (auditor = 0xe3F4...0C48)
+  - FUNDING STILL NEEDED (owner, small): ~0.01 tBNB EACH to auditor 0xe3F4711BDbc65728d9fF67b5a0F237E1AdCd0C48,
+    lenderA 0x7D1fC11E8A3709D259e233e40BdB2D1F5A67446d, lenderB 0x87d45Ba1a25156798ee3d7C2b148e36d92C81857
+    (attester already funded). The moment they land: `npm run demo:bsc` runs Task 3's scripted
+    demo end-to-end and its tx hashes get recorded here.
+- What broke: (1) `hardhat ignition deploy` hung before broadcasting on the public RPC (nonce stayed
+  0); replaced by scripts/deploy-direct.ts (plain viem deploy) — recorded as decision D10; the
+  Ignition modules remain for managed hosting. (2) euint32 user-decrypts to a JS number (euint64 to
+  bigint): normalize with BigInt() before comparing. (3) duplicate AUDITOR_ADDRESS= lines in .env:
+  dotenv takes the LAST one - gen-wallet now rewrites in place.
 
 ### Task 2 — Cairn contract + tests (local mock)
 
@@ -167,7 +175,9 @@ Status: DONE 2026-12-16 — 9/9 required cases pass (12/12 with template tests)
 
 ### Task 3 — Deploy Cairn to BSC testnet + scripted demo
 
-Status: SCRIPTS READY — on-chain execution BLOCKED only by testnet funding (see funding note above)
+Status: CAIRN DEPLOYED on BSC testnet (0x47b8cf43927dd5f6f85f1a0d1d929c9570953fda, recorded in
+contracts/.env as CAIRN_ADDRESS) — scripted demo awaits ~0.01 tBNB each on the three remaining
+demo wallets (see note above)
 
 - [x] scripts/demo-scenario.ts — full demo story, re-runnable (unique assetId per run):
       attester registers encrypted cap 100 -> lender A pledges 60 (decrypts accept + accepted=60)

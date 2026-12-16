@@ -100,14 +100,17 @@ async function main(): Promise<void> {
   console.log('decrypting for owner via Zama relayer...');
   const values = await sdk.decryption.decryptValues([
     { encryptedValue: after, contractAddress: counterAddress },
+    { encryptedValue: before, contractAddress: counterAddress },
   ]);
-  const clear = values[after];
-  console.log('decrypted count for owner:', clear);
+  // euint32 decrypts to a JS number, euint64 to bigint — normalize.
+  const afterClear = BigInt(values[after] as string | number | bigint);
+  const beforeClear = BigInt(values[before] as string | number | bigint);
+  console.log('decrypted count before/after for owner:', beforeClear, '->', afterClear);
 
-  if (clear !== VALUE) {
-    throw new Error(`decrypt mismatch: expected ${VALUE}, got ${String(clear)}`);
+  if (afterClear !== beforeClear + VALUE) {
+    throw new Error(`decrypt mismatch: expected ${beforeClear + VALUE}, got ${afterClear}`);
   }
-  console.log('TASK 1 OK: encrypted write + owner decrypt succeeded');
+  console.log('TASK 1 OK: encrypted write + owner decrypt succeeded on BSC testnet');
 }
 
 main().catch((err) => {
