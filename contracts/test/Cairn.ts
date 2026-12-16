@@ -9,6 +9,7 @@ const ASSET2 = ('0x' + '02'.repeat(32)) as `0x${string}`;
 const ASSET3 = ('0x' + '03'.repeat(32)) as `0x${string}`;
 const ASSET4 = ('0x' + '04'.repeat(32)) as `0x${string}`;
 const ASSET5 = ('0x' + '05'.repeat(32)) as `0x${string}`;
+const ASSET6 = ('0x' + '06'.repeat(32)) as `0x${string}`;
 
 void describe('Cairn', async function () {
   const connection = await network.create();
@@ -128,6 +129,25 @@ void describe('Cairn', async function () {
     await pledge(ASSET3, 1n, lenderA); // any extra must reject
     const aDecision = await cairn.read.getLastDecision([ASSET3, getAddress(lenderA.account.address)]);
     assert.equal(await decryptFor(aDecision, lenderA, 'bool'), false);
+  });
+
+  it('rejects an overflow-wrapped pledge that would fake room under the cap (audit AUDIT-1 regression)', async function () {
+    await register(ASSET6, 100n);
+    await pledge(ASSET6, 60n, lenderA); // total 60, room 40
+
+    // Without the no-wrap guard: (60 + amount) mod 2^64 = 40 <= cap 100 -> the huge
+    // amount would be accepted and poison the ledger. amount = 2^64 - 20 wraps to 40.
+    const wrapped = (1n << 64n) - 20n;
+    await pledge(ASSET6, wrapped, lenderB);
+
+    const bDecision = await cairn.read.getLastDecision([ASSET6, getAddress(lenderB.account.address)]);
+    assert.equal(await decryptFor(bDecision, lenderB, 'bool'), false, 'wrapped pledge must reject');
+
+    const bAccepted = await cairn.read.getLastAccepted([ASSET6, getAddress(lenderB.account.address)]);
+    assert.equal(await decryptFor(bAccepted, lenderB, 'uint64'), 0n, 'nothing accepted for the wrap attack');
+
+    const total = await cairn.read.getTotalPledged([ASSET6]);
+    assert.equal(await decryptFor(total, auditor, 'uint64'), 60n, 'running total untouched by the wrap attack');
   });
 
   it('accepts a zero-amount pledge as a no-op that still consumes an attempt', async function () {

@@ -1,17 +1,18 @@
 "use client";
 
 // Cairn attester screen: register an asset with an encrypted value cap.
-import { useState } from "react";
-import { Field, Panel, Result, TxLink, buttonClass, inputClass, Spinner } from "@/components/ui";
-import { useWallet } from "@/lib/useWallet";
-import { friendlyError, randomAssetId, readView, sendTx } from "@/lib/cairn";
+import { useCallback, useState } from "react";
+import { CopyButton, Field, Panel, Result, TxLink, buttonClass, inputClass, SectionLabel, Spinner } from "@/components/ui";
+import { RoleGate } from "@/components/RoleGate";
+import { useWallet } from "@/lib/wallet-context";
+import { friendlyError, randomAssetId, sendTx } from "@/lib/cairn";
+import { CAIRN_ADDRESS, DEPLOY_RECORDS, rememberAsset, shortAddress } from "@/lib/config";
 import { encryptUint64, getZamaSdk, getWalletClient } from "@/lib/zama";
-import { ATTEMPT_FEE_WEI } from "@/lib/config";
 import type { Address } from "viem";
 
 type Phase = "idle" | "encrypting" | "sending" | "done" | "error";
 
-export default function AttesterPage() {
+function AttesterScreen() {
   const { account } = useWallet();
   const [assetId, setAssetId] = useState("");
   const [cap, setCap] = useState("100");
@@ -25,14 +26,26 @@ export default function AttesterPage() {
     if (!account) return;
     setError("");
     setTx(null);
+    if (!assetId) {
+      setError("Enter an asset id or click Generate.");
+      setPhase("error");
+      return;
+    }
+    if (!/^0x[0-9a-fA-F]{64}$/.test(assetId)) {
+      setError("The asset id must be a 32-byte hex string starting with 0x (use Generate).");
+      setPhase("error");
+      return;
+    }
+    if (!/^[0-9]+$/.test(cap) || BigInt(cap || "0") <= 0n) {
+      setError("Enter a positive whole-number cap (e.g. 100).");
+      setPhase("error");
+      return;
+    }
     try {
       const capValue = BigInt(cap);
-      if (capValue <= 0n) throw new Error("Cap must be a positive number.");
-      if (!assetId) throw new Error("Enter an asset id or generate one.");
-
       setPhase("encrypting");
       const sdk = await getZamaSdk(account);
-      const { encrypted, proof } = await encryptUint64(sdk, process.env.NEXT_PUBLIC_CAIRN_ADDRESS ?? "", account, capValue);
+      const { encrypted, proof } = await encryptUint64(sdk, CAIRN_ADDRESS, account, capValue);
 
       setPhase("sending");
       const hash = await sendTx(getWalletClient(account as Address), account as Address, "registerAsset", [
@@ -40,6 +53,7 @@ export default function AttesterPage() {
         encrypted,
         proof,
       ]);
+      rememberAsset(assetId);
       setTx(hash);
       setPhase("done");
     } catch (err) {
@@ -50,12 +64,15 @@ export default function AttesterPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <header className="pt-4">
-        <h1 className="text-2xl font-bold text-white sm:text-3xl">Attester — register an asset</h1>
+      <header className="pt-2">
+        <SectionLabel>Role: attester</SectionLabel>
+        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Register an asset</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-400">
           The cap value is encrypted in your browser with Zama FHE and bound to this contract and your address. It
-          stays encrypted on-chain: even lenders and the auditor cannot read it. You and the auditor can decrypt it
-          later from a script.
+          stays encrypted on-chain: lenders and the auditor cannot read it. You and the auditor can decrypt it later.
+        </p>
+        <p className="mt-2 text-xs text-slate-500">
+          This screen is gated: only the attester wallet {shortAddress(DEPLOY_RECORDS.attester)} can register.
         </p>
       </header>
 
@@ -63,10 +80,10 @@ export default function AttesterPage() {
         <Field label="Asset id" hint="Any 32-byte id you control, e.g. a hash of the collateral documents.">
           <div className="flex gap-2">
             <input
-              className={inputClass}
+              className={inputClass + " min-w-0 flex-1"}
               placeholder="0x…"
               value={assetId}
-              onChange={(e) => setAssetId(e.target.value)}
+              onChange={(e) => setAssetId(e.target.value.trim())}
             />
             <button
               type="button"
@@ -94,15 +111,23 @@ export default function AttesterPage() {
               "Register asset"
             )}
           </button>
-          <span className="text-xs text-slate-500">
-            No approvals needed. Registering costs gas only.
-          </span>
+          <span className="text-xs text-slate-500">No approvals needed. Registering costs gas only.</span>
         </div>
       </Panel>
 
-      {phase === "done" && tx && (
+      {phase === "done" && tx && assetId && (
         <Result tone="ok" title="Asset registered">
-          The encrypted cap is stored on-chain. Lenders can now pledge against it.
+          <p>The encrypted cap is stored on-chain. Lenders can now pledge against it.</p>
+          <div className="mt-3 rounded-xl border border-white/10 bg-black/30 p-3">
+            <p className="text-xs uppercase tracking-wider text-slate-500">Asset id — share this with lenders</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <code className="break-hex font-mono text-sm text-emerald-300">{assetId}</code>
+              <CopyButton value={assetId} />
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-slate-400">
+            Saved in this browser: the Lender and Auditor screens offer a one-click &quot;Use last registered asset&quot;.
+          </p>
           <div className="mt-2">
             <TxLink hash={tx} />
           </div>
@@ -116,11 +141,30 @@ export default function AttesterPage() {
 
       <Panel title="Anti-probing policy" subtitle="Why pledging is rate-limited and metered">
         <p className="text-sm leading-relaxed text-slate-400">
-          Each pledge attempt costs a small fee ({Number(ATTEMPT_FEE_WEI) / 1e18} BNB) and every lender gets at most{" "}
+          Each pledge attempt costs a small fee (0.001 BNB) and every lender gets at most{" "}
           <b className="text-slate-200">5 attempts</b> per asset. Without this, a lender could binary-search the
           remaining room by trying amounts. See the repo&apos;s threat model for the full analysis.
         </p>
       </Panel>
     </div>
+  );
+}
+
+export default function AttesterPage() {
+  const { account } = useWallet();
+
+  const allowedWhen = useCallback(
+    async (me: Address) => {
+      const { readView } = await import("@/lib/cairn");
+      const onChain = await readView<string>("attester");
+      return me.toLowerCase() === onChain.toLowerCase();
+    },
+    [],
+  );
+
+  return (
+    <RoleGate role="attester" allowedWhen={allowedWhen}>
+      <AttesterScreen key={account ?? "none"} />
+    </RoleGate>
   );
 }

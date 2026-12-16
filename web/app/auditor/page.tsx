@@ -1,22 +1,23 @@
 "use client";
 
 // Cairn auditor screen: decrypt the running total (and the cap) for an asset.
-import { useState } from "react";
-import { Field, Panel, Result, buttonClass, inputClass, Spinner } from "@/components/ui";
-import { useWallet } from "@/lib/useWallet";
-import { friendlyError, readView, cairn } from "@/lib/cairn";
-import { getPublicClient, getZamaSdk } from "@/lib/zama";
-import { cairnAbi } from "@/lib/cairn";
+import { useCallback, useState } from "react";
+import { Field, Panel, Result, SectionLabel, Stat, buttonClass, inputClass, Spinner } from "@/components/ui";
+import { RoleGate } from "@/components/RoleGate";
+import { useWallet } from "@/lib/wallet-context";
+import { cairn, cairnAbi, friendlyError, readView } from "@/lib/cairn";
+import { recallAsset, shortAddress, DEPLOY_RECORDS } from "@/lib/config";
+import { decryptHandles, getPublicClient, getZamaSdk } from "@/lib/zama";
 import type { Address } from "viem";
 
 type Phase = "idle" | "decrypting" | "done" | "error";
 
 interface Totals {
-  total: bigint;
+  total: bigint | null;
   cap: bigint | null;
 }
 
-export default function AuditorPage() {
+function AuditorScreen() {
   const { account } = useWallet();
   const [assetId, setAssetId] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -28,8 +29,12 @@ export default function AuditorPage() {
     if (!account) return;
     setError("");
     setTotals(null);
+    if (!assetId) {
+      setError("Enter the asset id (get it from the asset owner).");
+      setPhase("error");
+      return;
+    }
     try {
-      if (!assetId) throw new Error("Enter the asset id.");
       const contract = cairn();
       setPhase("decrypting");
 
@@ -47,13 +52,10 @@ export default function AuditorPage() {
         pc.readContract({ address: contract, abi: cairnAbi, functionName: "getCap", args: [id] }),
       ]);
       const sdk = await getZamaSdk(account);
-      const values = await sdk.decryption.decryptValues([
-        { encryptedValue: totalHandle as `0x${string}`, contractAddress: contract },
-        { encryptedValue: capHandle as `0x${string}`, contractAddress: contract },
-      ]);
+      const [total, cap] = await decryptHandles(sdk, [totalHandle, capHandle], contract);
       setTotals({
-        total: values[totalHandle as `0x${string}`] as bigint,
-        cap: values[capHandle as `0x${string}`] as bigint,
+        total: typeof total === "bigint" ? total : null,
+        cap: typeof cap === "bigint" ? cap : null,
       });
       setPhase("done");
     } catch (err) {
@@ -62,19 +64,44 @@ export default function AuditorPage() {
     }
   }
 
+  function useLastAsset() {
+    setAssetId(recallAsset());
+    setTotals(null);
+    setRegistered(null);
+    setError("");
+  }
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <header className="pt-4">
-        <h1 className="text-2xl font-bold text-white sm:text-3xl">Auditor — decrypt the running total</h1>
+      <header className="pt-2">
+        <SectionLabel>Role: auditor</SectionLabel>
+        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">Decrypt the running total</h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-400">
           The auditor (set at deployment) can decrypt the total pledged against an asset and its cap. You still never
           see individual lenders&apos; amounts or identities — the contract only ever reveals the aggregate to you.
+        </p>
+        <p className="mt-2 text-xs text-slate-500">
+          This screen is gated: only the auditor wallet {shortAddress(DEPLOY_RECORDS.auditor)} can decrypt here.
         </p>
       </header>
 
       <Panel title="Asset totals">
         <Field label="Asset id">
-          <input className={inputClass} placeholder="0x…" value={assetId} onChange={(e) => setAssetId(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <input
+              className={inputClass + " min-w-0 flex-1"}
+              placeholder="0x…"
+              value={assetId}
+              onChange={(e) => setAssetId(e.target.value.trim())}
+            />
+            <button
+              type="button"
+              onClick={useLastAsset}
+              className="shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-medium text-slate-300 hover:bg-white/10"
+            >
+              Use last
+            </button>
+          </div>
         </Field>
         <button className={buttonClass} disabled={phase === "decrypting" || !account} onClick={() => void decrypt()}>
           {phase === "decrypting" ? <Spinner label="Decrypting via Zama relayer…" /> : "Decrypt total"}
@@ -83,26 +110,21 @@ export default function AuditorPage() {
 
       {registered === false && (
         <Result tone="bad" title="Unknown asset">
-          This asset id is not registered on this deployment.
+          This asset id is not registered on this deployment. Double-check it with the attester.
         </Result>
       )}
-      {phase === "done" && totals && (
+      {phase === "done" && registered === true && totals && (
         <Result tone="info" title="Decrypted (auditor only)">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-              <p className="text-xs uppercase tracking-wider text-slate-500">Total pledged</p>
-              <p className="mt-1 font-mono text-2xl text-white">{String(totals.total)}</p>
-            </div>
-            {totals.cap !== null && (
-              <div className="rounded-xl border border-white/10 bg-black/30 p-4">
-                <p className="text-xs uppercase tracking-wider text-slate-500">Value cap</p>
-                <p className="mt-1 font-mono text-2xl text-white">{String(totals.cap)}</p>
-              </div>
-            )}
+            <Stat label="Total pledged" value={totals.total !== null ? String(totals.total) : "—"} />
+            <Stat label="Value cap" value={totals.cap !== null ? String(totals.cap) : "—"} />
           </div>
-          {totals.cap !== null && totals.total > totals.cap && (
+          {totals.total !== null && totals.cap !== null && totals.total > totals.cap && (
             <p className="mt-3">The total exceeds the cap — this should be impossible; please investigate.</p>
           )}
+          <p className="mt-3 text-xs text-slate-400">
+            You see the aggregate only. Individual lenders&apos; pledges and decisions stay encrypted for you too.
+          </p>
         </Result>
       )}
       {phase === "error" && error && (
@@ -111,5 +133,21 @@ export default function AuditorPage() {
         </Result>
       )}
     </div>
+  );
+}
+
+export default function AuditorPage() {
+  const { account } = useWallet();
+
+  const allowedWhen = useCallback(async (me: Address) => {
+    const { readView } = await import("@/lib/cairn");
+    const onChain = await readView<string>("auditor");
+    return me.toLowerCase() === onChain.toLowerCase();
+  }, []);
+
+  return (
+    <RoleGate role="auditor" allowedWhen={allowedWhen}>
+      <AuditorScreen key={account ?? "none"} />
+    </RoleGate>
   );
 }

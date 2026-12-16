@@ -76,14 +76,19 @@ export async function encryptUint64(
   return { encrypted: encryptedValues[0] as `0x${string}`, proof: inputProof as `0x${string}` };
 }
 
-/** User-decrypt one handle (must be ACL-allowed for the connected account). */
-export async function decryptHandle(
+/**
+ * User-decrypt a batch of handles (each must be ACL-allowed for the connected
+ * account). Returns values in the same order as the input handles. Uninitialized
+ * zero handles are a caller-side concern: never decrypt a handle that the
+ * contract has never written to.
+ */
+export async function decryptHandles(
   sdk: ZamaSDK,
-  handle: `0x${string}`,
+  handles: readonly (`0x${string}` | string)[],
   contractAddress: string,
-): Promise<string | bigint | boolean | undefined> {
-  const values = await sdk.decryption.decryptValues([
-    { encryptedValue: handle as `0x${string}`, contractAddress: contractAddress as Address },
-  ]);
-  return values[handle] as string | bigint | boolean | undefined;
+): Promise<Array<string | bigint | boolean | undefined>> {
+  const values = await sdk.decryption.decryptValues(
+    handles.map((h) => ({ encryptedValue: h as `0x${string}`, contractAddress: contractAddress as Address })),
+  );
+  return handles.map((h) => values[h as `0x${string}`] as string | bigint | boolean | undefined);
 }

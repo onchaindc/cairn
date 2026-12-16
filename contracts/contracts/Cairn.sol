@@ -69,6 +69,7 @@ contract Cairn is ZamaMultiChainConfig {
     address public loanToken;
 
     event AssetRegistered(bytes32 indexed assetId, address indexed attester, bytes32 capHandle);
+    event LoanTokenSet(address indexed token);
     event PledgeAttempted(
         bytes32 indexed assetId,
         address indexed lender,
@@ -129,17 +130,19 @@ contract Cairn is ZamaMultiChainConfig {
         require(token != address(0), "CAIRN: zero token");
         require(loanToken == address(0), "CAIRN: loan token already set");
         loanToken = token;
+        emit LoanTokenSet(token);
     }
 
     /// @notice Pledge an encrypted amount against an asset (no loan token movement).
-    /// @dev accepted = select((total + amount) <= cap, amount, 0); total and the
-    /// lender's cumulative pledge only ever grow by `accepted`, so a rejected
+    /// @dev accepted = select((total + amount) <= cap AND no euint64 wrap, amount, 0); total and
+    /// the lender's cumulative pledge only ever grow by `accepted`, so a rejected
     /// pledge changes nothing. Reverts when the attempt budget is exhausted.
-    /// A small BNB fee is charged per attempt (anti-probing); excess value is kept.
+    /// A small BNB fee is charged per attempt (anti-probing); overpayments accrue
+    /// to the fee pool (withdrawable by the attester) instead of being locked.
     function pledge(bytes32 assetId, externalEuint64 encryptedAmount, bytes calldata inputProof) external payable {
         if (!_assets[assetId].registered) revert AssetNotRegistered();
         if (msg.value < ATTEMPT_FEE) revert InsufficientFee();
-        _doPledge(assetId, encryptedAmount, inputProof);
+        _doPledge(assetId, encryptedAmount, inputProof, msg.value);
     }
 
     /// @notice Pledge AND escrow the loan amount in the confidential loan token.
@@ -149,24 +152,38 @@ contract Cairn is ZamaMultiChainConfig {
     function pledgeWithLoan(bytes32 assetId, externalEuint64 encryptedAmount, bytes calldata inputProof) external payable {
         if (!_assets[assetId].registered) revert AssetNotRegistered();
         if (msg.value < ATTEMPT_FEE) revert InsufficientFee();
-        euint64 accepted = _doPledge(assetId, encryptedAmount, inputProof);
+        euint64 accepted = _doPledge(assetId, encryptedAmount, inputProof, msg.value);
         // checks-effects-interactions: all state is final before this external call.
         // The token contract performs FHE ops on the handle we pass in, so it needs ACL on it.
         FHE.allow(accepted, loanToken);
         IERC7984(loanToken).confidentialTransferFrom(msg.sender, address(this), accepted);
     }
 
-    function _doPledge(bytes32 assetId, externalEuint64 encryptedAmount, bytes calldata inputProof) internal returns (euint64 accepted) {
+    function _doPledge(
+        bytes32 assetId,
+        externalEuint64 encryptedAmount,
+        bytes calldata inputProof,
+        uint256 feePaid
+    ) internal returns (euint64 accepted) {
         Ledge storage ledge = _ledges[assetId][msg.sender];
         if (ledge.attempts >= MAX_ATTEMPTS) revert AttemptLimitReached();
         ledge.attempts += 1;
-        accruedFees += ATTEMPT_FEE;
+        // Audit fix (AUDIT-2): accrue the FULL value sent. Accruing only ATTEMPT_FEE
+        // while keeping all of msg.value would permanently lock any overpayment.
+        accruedFees += feePaid;
 
         Asset storage asset = _assets[assetId];
         euint64 amount = FHE.fromExternal(encryptedAmount, inputProof);
 
         euint64 newTotal = FHE.add(asset.totalPledged, amount);
-        ebool ok = FHE.le(newTotal, asset.cap);
+        // Audit fix (AUDIT-1, HIGH): FHE.add is modulo 2^64, so a lender could pledge
+        // amount ~= 2^64 - total + margin; the wrapped sum would pass the cap check
+        // and poison the ledger (release would then wrap the total again).
+        // Guard: if the addition wrapped, newTotal < amount. Folding it into the
+        // encrypted accept bool leaks nothing and rejects cleanly.
+        ebool fitsCap = FHE.le(newTotal, asset.cap);
+        ebool noWrap = FHE.ge(newTotal, amount);
+        ebool ok = FHE.and(fitsCap, noWrap);
         accepted = FHE.select(ok, amount, FHE.asEuint64(0));
 
         euint64 updatedTotal = FHE.select(ok, newTotal, asset.totalPledged);

@@ -1,35 +1,50 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useWallet } from "@/lib/useWallet";
+import type { Address } from "viem";
+import { useWallet } from "@/lib/wallet-context";
 import { isCairnConfigured } from "@/lib/config";
-import { NotConnected } from "@/components/ui";
+import { NotConnected, buttonSecondaryClass } from "@/components/ui";
 
+/**
+ * Gates a role screen. `allowedWhen` is an async check against the contract
+ * (e.g. connected account == attester). Lender screens pass no check: any
+ * connected wallet on the right chain may pledge.
+ */
 export function RoleGate({
   role,
   allowedWhen,
   children,
 }: {
   role: string;
-  /** returns true when the connected account may act as this role */
-  allowedWhen?: (me: string) => Promise<boolean>;
+  allowedWhen?: (me: Address) => Promise<boolean>;
   children: React.ReactNode;
 }) {
-  const { account, chainOk } = useWallet();
+  const { account, chainOk, connect } = useWallet();
   const [allowed, setAllowed] = useState<boolean | null>(null);
 
   useEffect(() => {
     setAllowed(null);
     if (!account || !allowedWhen) return;
-    void allowedWhen(account).then(setAllowed);
+    let live = true;
+    void allowedWhen(account)
+      .then((ok) => {
+        if (live) setAllowed(ok);
+      })
+      .catch(() => {
+        if (live) setAllowed(false);
+      });
+    return () => {
+      live = false;
+    };
   }, [account, allowedWhen]);
 
   if (!isCairnConfigured()) {
     return (
       <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5 text-sm text-amber-200">
-        The Cairn contract address is not configured for this deployment yet. Set
+        The Cairn contract address is not configured for this deployment. Set
         <code className="mx-1 rounded bg-black/30 px-1.5 py-0.5 font-mono text-xs">NEXT_PUBLIC_CAIRN_ADDRESS</code>
-        (see web/.env.example) and redeploy.
+        and rebuild.
       </div>
     );
   }
@@ -37,19 +52,22 @@ export function RoleGate({
   if (!chainOk) {
     return (
       <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-5 text-sm text-amber-200">
-        Your wallet is on the wrong network. Switch to BNB Smart Chain testnet (chain 97) using the button in the
-        header.
+        <p>Your wallet is on the wrong network. Switch to BNB Smart Chain testnet (chain 97).</p>
+        <button onClick={() => void connect()} className={buttonSecondaryClass + " mt-3"}>
+          Switch network
+        </button>
       </div>
     );
   }
   if (allowed === false) {
     return (
       <div className="rounded-2xl border border-rose-400/30 bg-rose-400/10 p-5 text-sm text-rose-200">
-        The connected account is not the {role} of this Cairn deployment.
+        The connected account is not the {role} of this Cairn deployment. Switch to the {role} wallet to use this
+        screen.
       </div>
     );
   }
-  if (allowed === null) {
+  if (allowed === null && allowedWhen) {
     return (
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 text-sm text-slate-400">
         Checking role permissions…

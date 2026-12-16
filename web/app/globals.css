@@ -4,18 +4,22 @@
   color-scheme: dark;
 }
 
+/* Firm layout: no page-level motion, no horizontal overflow, ever. */
+html,
 body {
-  background:
-    radial-gradient(60rem 40rem at 85% -10%, rgba(16, 185, 129, 0.08), transparent 60%),
-    radial-gradient(50rem 35rem at -10% 20%, rgba(56, 189, 248, 0.07), transparent 55%),
-    #060a0f;
+  overflow-x: clip;
+  background-color: #070b11;
 }
 
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+/* Any long hex string (asset ids, handles, tx hashes) wraps instead of
+   stretching its container on small screens. */
+.break-hex {
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
-.animate-fade-up {
-  animation: fade-up 0.35s ease-out both;
+/* Focus rings stay inside their containers. */
+:focus-visible {
+  outline: 2px solid rgba(52, 211, 153, 0.7);
+  outline-offset: 1px;
 }
