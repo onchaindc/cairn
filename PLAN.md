@@ -180,7 +180,27 @@ Status: SCRIPTS READY — on-chain execution BLOCKED only by testnet funding (se
 
 ### Task 4 — Frontend (/web)
 
-Status: NOT STARTED
+Status: BUILT — app complete and `next build` green; hosting step below
+
+- [x] /web: Next.js 15 + TypeScript + Tailwind v4, dark UI, mobile friendly (single-column role
+      screens, sticky header, no raw RPC/stack-trace errors — friendly one-liners only)
+- [x] Wallet connect with BSC testnet switch (auto-add chain 97 when missing), injected
+      MetaMask/Binance Wallet via EIP-1193
+- [x] Screens: Attester (generate asset id, browser-encrypt cap, register), Lender (asset check,
+      browser-encrypt amount, pledge with attempt fee, decrypt own accept/reject + accepted amount
+      + attempts left, release), Auditor (decrypt running total + cap). Home page = pitch + demo
+      story cards.
+- [x] SDK wiring: @zama-fhe/sdk 3.9.2 via viem adapter, web() relayer, bscTestnet chain preset,
+      lazy dynamic import (client-only); all decryption through sdk.decryption.decryptValues
+- [x] web/.env.example (NEXT_PUBLIC_CAIRN_ADDRESS, NEXT_PUBLIC_BSC_RPC, NEXT_PUBLIC_CHAIN_ID)
+- [x] `npm run build` — 4 static routes, typecheck clean
+- [ ] Hosting: NO Vercel credentials were provided, so the live demo is published via ZCode
+      Sites preview (decision D8) and exact Vercel steps are documented for the owner below.
+      Set NEXT_PUBLIC_CAIRN_ADDRESS on the host once Task 3's deployment lands.
+- Vercel (owner, 2 commands): `cd web && npx vercel` then
+  `vercel env add NEXT_PUBLIC_CAIRN_ADDRESS` (value = Cairn contract address on 97),
+  `vercel env add NEXT_PUBLIC_BSC_RPC` (https://bsc-testnet-rpc.publicnode.com),
+  `vercel env add NEXT_PUBLIC_CHAIN_ID` (97), then `npx vercel --prod`.
 
 ### Task 5 — Loan leg (confidential USDC)
 
